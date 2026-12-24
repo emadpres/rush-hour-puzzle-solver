@@ -1,5 +1,4 @@
 // The cars a child can choose from. Each letter is the car's id in the grid.
-// "My cars" in Settings will replace this list in milestone 4.
 
 export const PALETTE = [
   { id: "R", name: "red", colour: "#e5322d" },
@@ -19,6 +18,10 @@ export const PALETTE = [
   { id: "N", name: "black", colour: "#24272b" },
   { id: "O", name: "wine red", colour: "#8c1f3f" },
 ];
+
+// A common set: 12 cars and 4 trucks. "My cars" in Settings changes this.
+const TRUCKS = ["B", "E", "G", "H"];
+export const DEFAULT_CARS = PALETTE.map(({ id }) => ({ id, len: TRUCKS.includes(id) ? 3 : 2 }));
 
 const byId = new Map(PALETTE.map((entry) => [entry.id, entry]));
 

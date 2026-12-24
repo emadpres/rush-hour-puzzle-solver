@@ -4,8 +4,8 @@ A phone app for a sliding car puzzle on a real 6 × 6 board. Copy the cars into
 the app and get hints, one step at a time, until the red car can drive out.
 Everything runs on the phone, offline after the first load.
 
-Finished so far: the solver, entering a board by hand, hints, and offline use.
-Still to come: new puzzles, the camera, and reading the cars.
+Finished so far: the solver, entering a board by hand, hints, offline use, and
+new puzzles at four levels. Still to come: the camera, and reading the cars.
 
 ## Run it on a computer
 
@@ -44,11 +44,20 @@ would stay on the old version.
 | --- | --- |
 | `app.js` | Starts the app, switches tabs, shows the offline badge |
 | `solve-tab.js`, `puzzle-tab.js`, `settings-tab.js` | The three tabs |
+| `player.js`, `sheet.js` | Playing one puzzle: hints, own moves, the finish |
 | `board-view.js`, `car-art.js`, `palette.js` | Draw the board and cars, handle touch |
 | `grid.js`, `solver.js`, `game.js` | The rules, the solver and the hints. No browser code |
-| `solver-client.js`, `puzzle-worker.js` | Run the solver in a Web Worker |
+| `generator.js` | Makes puzzles and scores their difficulty. No browser code |
+| `puzzle-maker.js`, `starters.js` | Keep puzzles ready; the first few ship with the app |
+| `worker-client.js`, `puzzle-worker.js` | Run the solver and generator in Web Workers |
 | `offline.js`, `sw.js`, `version.json` | Offline copy, status and "Reload everything" |
-| `store.js` | Remembers the board and settings on the phone |
-| `tools/release.mjs` | Writes the version and checksums |
+| `store.js`, `history.js` | Remember the board, settings and finished puzzles on the phone |
+| `tools/release.mjs`, `tools/starters.mjs` | Write the release and the first puzzles |
+
+## How difficulty is scored
+
+A puzzle gets 1 point per move, 2 per step that looks backwards, 1 each time a
+car has to be used again, and up to about 10 when few of the possible moves
+help. The levels and their limits are at the top of `generator.js`.
 
 The font is Overpass, under the SIL Open Font License (`fonts/LICENSE.txt`).

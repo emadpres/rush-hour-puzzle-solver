@@ -44,7 +44,12 @@ export function carArt(colour, len, horizontal) {
       `<rect x="${7 + (w - 94) * t - 2}" y="17" width="4" height="60" rx="2" fill="${dark}" opacity=".55"/>`).join("") +
     `<rect x="13" y="16" width="${w - 106}" height="7" rx="3.5" fill="${light}" opacity=".6"/>`;
 
-  const body = wheels + (len === 3 ? truck : car) + lights;
+  // Very dark cars get a light edge, or they would vanish on the asphalt.
+  const brightness = parseInt(colour.slice(3, 5), 16);
+  const paint = brightness < 60 && colour[1] < "4"
+    ? `<g stroke="#a9b2bd" stroke-width="3.5">${len === 3 ? truck : car}</g>`
+    : len === 3 ? truck : car;
+  const body = wheels + paint + lights;
   return horizontal
     ? `<svg viewBox="0 0 ${w} 100" aria-hidden="true">${body}</svg>`
     : `<svg viewBox="0 0 100 ${w}" aria-hidden="true"><g transform="translate(0 ${w}) rotate(-90)">${body}</g></svg>`;

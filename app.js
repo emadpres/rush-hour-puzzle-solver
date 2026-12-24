@@ -4,22 +4,31 @@ import { createSolveTab } from "./solve-tab.js";
 import { createPuzzleTab } from "./puzzle-tab.js";
 import { createSettingsTab } from "./settings-tab.js";
 import { startOffline } from "./offline.js";
+import { createPuzzleMaker } from "./puzzle-maker.js";
+import { DEFAULT_CARS } from "./palette.js";
 import { load, save } from "./store.js";
 
-const DEFAULTS = { showEverything: true };
+const DEFAULTS = { showEverything: true, cars: DEFAULT_CARS };
 let values = { ...DEFAULTS, ...load("settings", {}) };
 const settings = {
   get: () => values,
   set(changes) {
     values = { ...values, ...changes };
     save("settings", values);
-    solveTab.refresh();
+    if (changes.cars) {
+      maker.carsChanged();
+      puzzleTab.carsChanged();
+    } else {
+      solveTab.refresh();
+      puzzleTab.refresh();
+    }
   },
 };
 
 const offline = startOffline();
+const maker = createPuzzleMaker(settings);
 const solveTab = createSolveTab(document.getElementById("tab-solve"), settings);
-createPuzzleTab(document.getElementById("tab-new"));
+const puzzleTab = createPuzzleTab(document.getElementById("tab-new"), settings, maker);
 createSettingsTab(document.getElementById("tab-settings"), settings, offline);
 
 // ------------------------------------------------------------------- tabs
@@ -27,21 +36,28 @@ createSettingsTab(document.getElementById("tab-settings"), settings, offline);
 const TABS = ["solve", "new", "settings"];
 const nav = document.querySelector("nav");
 
+let open = load("tab", "solve");
+
+function tellTabs() {
+  solveTab.setVisible(open === "solve" && !document.hidden);
+  puzzleTab.setVisible(open === "new" && !document.hidden);
+}
+
 function openTab(name) {
+  open = name;
+  if (name !== "settings") save("tab", name);
   for (const tab of TABS) document.getElementById(`tab-${tab}`).hidden = tab !== name;
   for (const button of nav.children) {
     if (button.dataset.tab === name) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   }
-  if (name !== "solve") solveTab.pause();
+  tellTabs();
 }
 nav.addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (button) openTab(button.dataset.tab);
 });
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) solveTab.pause();
-});
+document.addEventListener("visibilitychange", tellTabs);
 
 // --------------------------------------------------- offline status on top
 
@@ -73,5 +89,4 @@ offline.subscribe((state) => {
     : "Some files are missing. Connect to the internet, then tap Reload everything in Settings.";
 });
 
-// Opened directly on a tab after "Reload everything".
-if (offline.justReloaded) openTab("settings");
+openTab(offline.justReloaded ? "settings" : open);
