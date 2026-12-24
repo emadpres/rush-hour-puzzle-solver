@@ -49,7 +49,12 @@ export function carArt(colour, len, horizontal) {
   const paint = brightness < 60 && colour[1] < "4"
     ? `<g stroke="#a9b2bd" stroke-width="3.5">${len === 3 ? truck : car}</g>`
     : len === 3 ? truck : car;
-  const body = wheels + paint + lights;
+  // Only shown while the car talks. They look the way the car drives.
+  const x = len === 3 ? w - 38 : w - 60;
+  const eyes = `<g class="eyes">${[33, 67].map((y) =>
+    `<circle cx="${x}" cy="${y}" r="16" fill="#fff" stroke="#14181f" stroke-width="3"/>` +
+    `<circle class="pupil" cx="${x + 5}" cy="${y}" r="7.5" fill="#14181f"/>`).join("")}</g>`;
+  const body = wheels + paint + lights + eyes;
   return horizontal
     ? `<svg viewBox="0 0 ${w} 100" aria-hidden="true">${body}</svg>`
     : `<svg viewBox="0 0 100 ${w}" aria-hidden="true"><g transform="translate(0 ${w}) rotate(-90)">${body}</g></svg>`;

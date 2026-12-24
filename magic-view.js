@@ -12,7 +12,7 @@ import { PRINTED_MARKERS } from "./geometry.js";
 import { parseGrid, applyMove } from "./grid.js";
 import { solve } from "./solver.js";
 import { directionOf } from "./game.js";
-import { lineFor, LAST_LINE } from "./lines.js";
+import { bothHints, GOODBYE, textOf, characterOf } from "./lines.js";
 import { load, save } from "./store.js";
 
 const PUZZLE = parseGrid(["AA...B", "C..D.B", "CRRD.B", "C..D..", "E...FF", "E.GGG."]).cars;
@@ -31,8 +31,8 @@ const middleOf = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.lengt
 /** The film: the real cars move, ghosts show how. Times are in the film. */
 function filmScene(time) {
   const ghosts = [
-    { from: 0.5, to: 3.5, move: { id: "A", delta: 1 }, text: "I'm in the way! Slide me right." },
-    { from: 4.3, to: 7.3, move: { id: "C", delta: -1 }, text: "My turn! Push me up." },
+    { from: 0.5, to: 3.5, move: { id: "A", delta: 1 }, parts: bothHints(0, "right", 1) },
+    { from: 4.3, to: 7.3, move: { id: "C", delta: -1 }, parts: bothHints(1, "up", 1) },
   ];
   const now = ghosts.find(({ from, to }) => time > from && time < to);
   if (!now) return { cars: [], line: null };
@@ -45,7 +45,7 @@ function filmScene(time) {
     alpha: 0.88 * shown * (1 - ease((loop - 0.85) / 0.15) * 0.8), glow: 0.4,
     ...(car.horizontal ? { col: car.col + way } : { row: car.row + way }),
   };
-  return { cars: [ghost], line: { car: ghost, text: now.text, shown } };
+  return { cars: [ghost], line: { car: ghost, parts: now.parts, shown } };
 }
 
 /** A whole puzzle that pops up on the table and solves itself, over and over. */
@@ -99,7 +99,7 @@ function tableScene() {
       board: 1, cars,
       line: talker && (bye || talking > 0) ? {
         car: talker,
-        text: bye ? LAST_LINE : lineFor(turn, directionOf(talker, move.delta)),
+        parts: bye ? GOODBYE : bothHints(turn, directionOf(talker, move.delta), Math.abs(move.delta)),
         shown: bye ? ease(gone / 0.2) * (1 - ease((gone - 1.8) / 0.4)) : talking,
       } : null,
     };
@@ -108,7 +108,7 @@ function tableScene() {
 
 // ------------------------------------------------------------------ the view
 
-export function createMagicView() {
+export function createMagicView(voices) {
   const dialog = document.createElement("dialog");
   dialog.className = "match magic";
   dialog.setAttribute("aria-label", "Magic window, early test");
@@ -139,6 +139,7 @@ export function createMagicView() {
   let source = null; // { grab, close }
   let filmUrl = null;
   let results = load("magicResults", {});
+  let speaking = null; // which car says what
   let place = null; // set by the tap that puts the puzzle on the table
 
   function show(text, small, buttons) {
@@ -226,9 +227,17 @@ export function createMagicView() {
 
   function talk(view, line, floor) {
     bubble.hidden = !line || line.shown <= 0.02;
-    if (bubble.hidden) return;
-    if (bubble.textContent !== line.text) bubble.textContent = line.text;
+    if (bubble.hidden) {
+      speaking = null;
+      return;
+    }
     const { car } = line;
+    const text = textOf(line.parts);
+    if (bubble.textContent !== text) bubble.textContent = text;
+    if (speaking !== `${car.id} ${text}`) {
+      speaking = `${car.id} ${text}`;
+      voices.say(line.parts, characterOf(car));
+    }
     const x = car.col + (car.horizontal ? car.len - 0.5 : 0.5);
     const y = car.row + (car.horizontal ? 0.5 : 0.4);
     const [u, v] = project(view, [x, y, floor + (car.lift ?? 0) + 0.95]);
@@ -294,6 +303,8 @@ export function createMagicView() {
     gravity.stop();
     video.pause();
     bubble.hidden = true;
+    speaking = null;
+    voices.stop();
   }
 
   // ------------------------------------------------------------ speed check

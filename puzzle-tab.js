@@ -8,7 +8,7 @@ import { createSheet, button, plural } from "./sheet.js";
 import { addRecord } from "./history.js";
 import { load, save } from "./store.js";
 
-export function createPuzzleTab(root, settings, maker) {
+export function createPuzzleTab(root, settings, voices, maker) {
   let level = "easy";
   let shown = {}; // the puzzle on offer for each level
   let playing = false;
@@ -41,7 +41,7 @@ export function createPuzzleTab(root, settings, maker) {
   const board = createBoard(sheet.board, { onMove: (move) => player.onMove(move) });
 
   const player = createPlayer({
-    board, sheet, settings,
+    board, sheet, settings, voices,
     leave: { do: "leave", label: "Stop" },
     next: { do: "nextPuzzle", label: "Next puzzle" },
     changed: keep,

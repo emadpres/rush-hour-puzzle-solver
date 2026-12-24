@@ -5,6 +5,7 @@ import { createPuzzleTab } from "./puzzle-tab.js";
 import { createSettingsTab } from "./settings-tab.js";
 import { startOffline } from "./offline.js";
 import { createPuzzleMaker } from "./puzzle-maker.js";
+import { createVoices } from "./voices.js";
 import { DEFAULT_CARS } from "./palette.js";
 import { load, save } from "./store.js";
 
@@ -15,6 +16,8 @@ const DEFAULTS = {
   // "Match printed markers" measured on another one. `papers` is the same for
   // four hand-made corners, once somebody showed where the grid is.
   board: { cellCm: 2.5, carHeightCm: 1, markers: null, papers: null },
+  // Talking cars: bubbles, sound, and whose voice: "phone" or "mine".
+  talk: { on: true, sound: true, voice: "phone" },
 };
 let values = { ...DEFAULTS, ...load("settings", {}) };
 const settings = {
@@ -22,6 +25,7 @@ const settings = {
   set(changes) {
     values = { ...values, ...changes };
     save("settings", values);
+    showSound();
     if (changes.cars) {
       maker.carsChanged();
       puzzleTab.carsChanged();
@@ -34,9 +38,26 @@ const settings = {
 
 const offline = startOffline();
 const maker = createPuzzleMaker(settings);
-const solveTab = createSolveTab(document.getElementById("tab-solve"), settings);
-const puzzleTab = createPuzzleTab(document.getElementById("tab-new"), settings, maker);
-const settingsTab = createSettingsTab(document.getElementById("tab-settings"), settings, offline);
+const voices = createVoices(settings);
+const solveTab = createSolveTab(document.getElementById("tab-solve"), settings, voices);
+const puzzleTab = createPuzzleTab(document.getElementById("tab-new"), settings, voices, maker);
+const settingsTab = createSettingsTab(document.getElementById("tab-settings"), settings, voices, offline);
+
+// ------------------------------------------------------------ sound on top
+
+const sound = document.getElementById("sound");
+function showSound() {
+  const { on, sound: loud } = values.talk;
+  sound.hidden = !on;
+  sound.setAttribute("aria-pressed", String(loud));
+}
+sound.addEventListener("click", () => {
+  const { talk } = values;
+  settings.set({ talk: { ...talk, sound: !talk.sound } });
+  if (talk.sound) voices.stop();
+  settingsTab.refresh();
+});
+showSound();
 
 // ------------------------------------------------------------------- tabs
 

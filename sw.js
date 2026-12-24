@@ -10,28 +10,28 @@
 // The block below is written by tools/release.mjs. Don't edit it by hand.
 /* release:start */
 const RELEASE = {
-  "version": "0.7.0",
-  "build": "1c6822e2f12d",
+  "version": "0.8.0",
+  "build": "28db5dceae61",
   "files": {
     "app.js": {
-      "sha256": "07fc220e6fceb1e51cdc8e0ce903494c5e2a14e609fcfe8a916c7703f8baa070",
-      "bytes": 3518
+      "sha256": "ceb8d57514dd8dfb2d4b4bbde3d68bc51ed4eb5d752c1ddf706d22bdd7719f36",
+      "bytes": 4234
     },
     "board-view.js": {
-      "sha256": "95570673d68b8b924d9755be5c0031418e68913716cab5d117a676df0d774f60",
-      "bytes": 13247
+      "sha256": "733821f5c2b563f72ff318864993c3594afb846ff5294973470946f30486aa5c",
+      "bytes": 14925
     },
     "camera.js": {
       "sha256": "c495f4dcfa57b1b1f53839176545ff8c31be87f2e07b5609f4a73416254ef538",
       "bytes": 2626
     },
     "car-art.js": {
-      "sha256": "a3517fe6394b9c0ad9cfbb13fd2d70f7bbbf8e6153a949f450c5a0e1e0cbf419",
-      "bytes": 3078
+      "sha256": "a03cf0a68b2676494aa663db1b3a01f65accddaa7988af2a1609f2f9864fbf08",
+      "bytes": 3436
     },
     "car-reader.js": {
-      "sha256": "50887fdc96a3526200cd1b8108763c26639d1d6f2b4a00af4d3db224e90694a5",
-      "bytes": 8315
+      "sha256": "03da281b5da4bdc37cf5bc816d7ff7c19a2cf3e8d39718bb3647cd3e81e62f24",
+      "bytes": 8632
     },
     "corner-editor.js": {
       "sha256": "34fc4eb85e093dbd7a267018677a0e31afbb48f02fd8f17dc43cd71d0e8e8bee",
@@ -62,8 +62,8 @@ const RELEASE = {
       "bytes": 17572
     },
     "game.js": {
-      "sha256": "5b34b1560596237373e78c0164b61f9b6afcd6a965c6906c92aa7f83ebeb4ae3",
-      "bytes": 3541
+      "sha256": "7db8457d8c61ae0c073d50455cf093bdcfc16a9c6b0d69615d6f629fdbf90dad",
+      "bytes": 4669
     },
     "generator.js": {
       "sha256": "4b22c8290d184655dfff81c34217dd483b1fc9ace7266b3bee2f4431bdfae585",
@@ -106,8 +106,8 @@ const RELEASE = {
       "bytes": 11480
     },
     "./": {
-      "sha256": "ba639098755f5b327c9df442e5f74c5f5d94322b8298e4c471ff6b693cd0aa76",
-      "bytes": 2473
+      "sha256": "815f5985f9c55bdb21d6527fb2aefaf0e326a2c0b863a9737597fa97a6ee6192",
+      "bytes": 2819
     },
     "lib/LICENSE.txt": {
       "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
@@ -118,12 +118,12 @@ const RELEASE = {
       "bytes": 13298869
     },
     "lines.js": {
-      "sha256": "6ecf407ab1e75ad441d4b31cedcbf34dd1dceae5113b88bf3d1745f061af5d7c",
-      "bytes": 428
+      "sha256": "d92509b46c85321fd8314db9422fc78101113e18d65442f2a464e66e379fdfa9",
+      "bytes": 3053
     },
     "magic-view.js": {
-      "sha256": "36b67063d7482277d161b6358513370e5ef426d807922447f6e0e3af71ef1cca",
-      "bytes": 20314
+      "sha256": "90155976af43eb59518e03ffef4c9baf1c5eda82db48f258724cc9ecbf7601fb",
+      "bytes": 20644
     },
     "manifest.webmanifest": {
       "sha256": "3e0c330d18bf227c93a55430db57550ce077d57c9d5865b0e424cde4a2847202",
@@ -146,16 +146,16 @@ const RELEASE = {
       "bytes": 22044
     },
     "player.js": {
-      "sha256": "e4461f1b22b672c75e91a6c4d65d90ff0986ebf4789d8a2b0e6eff7a18239ea6",
-      "bytes": 8668
+      "sha256": "d4cc5c9977ba82ebaa3a510d0b0309e201499a994ad339995a42269d2d6da203",
+      "bytes": 11296
     },
     "puzzle-maker.js": {
       "sha256": "d85746eb3c347020fe0fb33d94bd4d55e5dda6fa9eea7b43e5041884957d9425",
       "bytes": 2910
     },
     "puzzle-tab.js": {
-      "sha256": "fdb25796e150377c4480b9d7baaf69bb6f87cc76988ad094c8d8209e766a8827",
-      "bytes": 4345
+      "sha256": "557090b0bb98d0f83c8ba8f0d4e258133b1f31428597db70bb831398661719ad",
+      "bytes": 4361
     },
     "puzzle-worker.js": {
       "sha256": "4f90f72d0a4588a8c5021d00ac2e250d981bed6f446f341c19bf37ea51915651",
@@ -174,16 +174,16 @@ const RELEASE = {
       "bytes": 3099
     },
     "settings-tab.js": {
-      "sha256": "38a7a209d7fc186623c602137e3027cc48ace14dcb04d312eef77c316a7d2ed4",
-      "bytes": 11886
+      "sha256": "a167184898aec772cbc0c48bf62d00ca8e16fd7c547033831399fa98d1138be9",
+      "bytes": 17087
     },
     "sheet.js": {
       "sha256": "c1e514ec599802e5be585761861676dc0453e351237ad30883f162d1c76f1c9e",
       "bytes": 1920
     },
     "solve-tab.js": {
-      "sha256": "1e4ad296f2e2a2c8cc4c6751efd0a748b9e0d2feecbe736abcbb570f86d59c33",
-      "bytes": 11362
+      "sha256": "656e538f88630f39ff98e8b29f0e646b25e78ca1fd315c9e25f796f6a9b7e44a",
+      "bytes": 11594
     },
     "solver.js": {
       "sha256": "d3d806616a7a74b01dcc0369feec573f53735197e00e19d221384e7ccde454fc",
@@ -198,8 +198,8 @@ const RELEASE = {
       "bytes": 490
     },
     "style.css": {
-      "sha256": "7e84ef7cac339b5ed111642358059eee3e8bce38e4052ec23708867d5d14dc14",
-      "bytes": 17127
+      "sha256": "d5e725bd154cab3523cc5b72eb21fcd790a52776b01338e85bb4242698f4932a",
+      "bytes": 19103
     },
     "tracker.js": {
       "sha256": "81385edfbd541c763eb064918a82f669018a8b451f05e85d6d0d5f9fae275c6e",
@@ -216,6 +216,10 @@ const RELEASE = {
     "vision.js": {
       "sha256": "c2ac55f88e115d9784ede075bcc22e591270444333d59d90c966a710a2579acd",
       "bytes": 12902
+    },
+    "voices.js": {
+      "sha256": "06583fb63748414b9ad40337b410d51e0b15358c3e24eadf6b10a3ce0c504b72",
+      "bytes": 8478
     },
     "worker-client.js": {
       "sha256": "a3a23371268f304eb04c2b39336dbe2d072a4aa2b1f11febc4e02ed295683005",

@@ -6,12 +6,13 @@
 //       "won"   the red car is out
 
 import { applyMove, isSolved, ESCAPING } from "./grid.js";
-import { newGame, moreHelp, makeMove, undoMove, restart, directionOf } from "./game.js";
-import { nameOf } from "./palette.js";
+import { newGame, moreHelp, makeMove, undoMove, restart, directionOf, callCar } from "./game.js";
+import { createTalker, characterOf } from "./lines.js";
 import { findSolution } from "./worker-client.js";
 import { button, more, plural, capital } from "./sheet.js";
 
 const DEMO_STEP = 1100; // milliseconds per move in "Show everything"
+const PATIENCE = 20000; // milliseconds until a car says something by itself
 
 export function timeText(ms) {
   const seconds = Math.round(ms / 1000);
@@ -21,7 +22,7 @@ export function timeText(ms) {
 
 /**
  * options: {
- *   board, sheet, settings
+ *   board, sheet, settings, voices
  *   leave: { do, label }   quiet button while playing
  *   next:  { do, label }   main button after winning
  *   changed(state)         called whenever something should be saved
@@ -29,12 +30,13 @@ export function timeText(ms) {
  * }
  * The returned `commands` belong in the tab's list of commands.
  */
-export function createPlayer({ board, sheet, settings, leave, next, changed, won }) {
+export function createPlayer({ board, sheet, settings, voices, leave, next, changed, won }) {
   let phase = "play";
   let game = null;
   let demo = null;
   let timer = 0;
   let busy = false;
+  let plain = false; // the real cars have no colours, see callCar()
 
   // Time spent on this puzzle, counted only while it is on the screen.
   let visible = false;
@@ -54,11 +56,12 @@ export function createPlayer({ board, sheet, settings, leave, next, changed, won
   }
 
   const state = () => game && {
-    phase: phase === "demo" ? "play" : phase, game, spent: elapsed(), sawAll, replay,
+    phase: phase === "demo" ? "play" : phase, game, spent: elapsed(), sawAll, replay, plain,
   };
 
   function begin(newPhase, newState) {
     clearTimeout(timer);
+    hush();
     demo = null;
     since = null;
     phase = newPhase;
@@ -66,6 +69,64 @@ export function createPlayer({ board, sheet, settings, leave, next, changed, won
     spent = newState.spent ?? 0;
     sawAll = newState.sawAll ?? false;
     replay = newState.replay ?? false;
+    plain = newState.plain ?? false;
+  }
+
+  // ------------------------------------------------------------ talking cars
+
+  const talker = createTalker();
+  let waiting = 0;
+  let nudges = 0; // how often a car spoke by itself since the last move
+
+  function say(moment, id, more) {
+    const car = settings.get().talk.on && game?.cars.find((c) => c.id === id);
+    const line = car && talker.next(moment, more);
+    if (!line) return;
+    board.say(id, line.text);
+    voices.say([line], characterOf(car));
+  }
+
+  function hush() {
+    clearTimeout(waiting);
+    board.hush();
+    voices.stop();
+  }
+
+  // After a while without a move a car speaks up, twice at most. Without a hint
+  // it is the red one, because another would give the answer away.
+  function waitForChild(fresh = false) {
+    if (fresh) nudges = 0;
+    clearTimeout(waiting);
+    if (!visible || phase !== "play" || nudges >= 2) return;
+    waiting = setTimeout(() => {
+      if (busy || !game?.plan?.length) return;
+      nudges++;
+      if (game.hint > 0) say("wait", game.plan[0].id);
+      else say("stuck", ESCAPING);
+      waitForChild();
+    }, PATIENCE);
+  }
+
+  /** What the cars say about the hint that is showing now. */
+  function sayHint() {
+    const step = game.plan?.[0];
+    if (!step || game.hint === 0) return;
+    const car = game.cars.find((c) => c.id === step.id);
+    if (game.hint === 1) say("which", car.id);
+    else if (game.hint === 2) {
+      say("way", car.id, { direction: directionOf(car, step.delta), squares: Math.abs(step.delta) });
+    } else say("show", car.id);
+  }
+
+  /** Makes a move, and lets the car that moved say something. */
+  function move(step) {
+    const next = game.plan?.[0];
+    const right = next && next.id === step.id && next.delta === step.delta;
+    play(makeMove(game, step));
+    hush();
+    if (phase === "won") say("free", ESCAPING);
+    else say(right ? "better" : "other", step.id);
+    waitForChild(true);
   }
 
   // Continues with a new game state, asking the solver again if the child
@@ -105,23 +166,29 @@ export function createPlayer({ board, sheet, settings, leave, next, changed, won
     hint() {
       game = moreHelp(game);
       render();
+      sayHint();
+      waitForChild();
     },
     showAgain() {
       board.setCars(game.cars, { animate: false });
       setTimeout(() => phase === "play" && game && render(), 250);
     },
     moved() {
-      play(makeMove(game, game.plan[0]));
+      move(game.plan[0]);
     },
     undoMove() {
+      hush();
       play(undoMove(game));
+      waitForChild(true);
     },
     again() {
-      begin("play", { game: restart(game), replay: true });
+      begin("play", { game: restart(game), replay: true, plain });
       clock();
       render();
+      waitForChild(true);
     },
     showAll() {
+      hush();
       phase = "demo";
       sawAll = true;
       startDemo();
@@ -137,7 +204,9 @@ export function createPlayer({ board, sheet, settings, leave, next, changed, won
       clearTimeout(timer);
       demo = null;
       phase = "play";
+      hush();
       render({ animate: false });
+      waitForChild(true);
     },
   };
 
@@ -155,10 +224,12 @@ export function createPlayer({ board, sheet, settings, leave, next, changed, won
     if (demo.step === game.plan.length) demo.playing = false;
     else timer = setTimeout(demoStep, DEMO_STEP);
     render();
+    if (demo.step === game.plan.length) say("free", ESCAPING);
   }
 
   // ------------------------------------------------------------- the screen
 
+  const nameOf = (car) => callCar(car, game.cars, plain && phase !== "demo");
   const howTo = (car, delta) =>
     `${plural(Math.abs(delta), "square")} ${directionOf(car, delta)}`;
 
@@ -249,15 +320,18 @@ export function createPlayer({ board, sheet, settings, leave, next, changed, won
 
   return {
     commands,
-    onMove: (move) => play(makeMove(game, move)),
-    start(cars, solution) {
-      begin("play", { game: newGame(cars, solution) });
+    onMove: move,
+    /** `plain` is for real cars without colours, see callCar(). */
+    start(cars, solution, { plain: without = false } = {}) {
+      begin("play", { game: newGame(cars, solution), plain: without });
       clock();
       render();
+      waitForChild(true);
     },
     resume(saved) {
       begin(saved.phase === "won" ? "won" : "play", saved);
       clock();
+      waitForChild(true);
       if (game.plan === null) play(game);
       else render({ animate: false });
     },
@@ -270,6 +344,8 @@ export function createPlayer({ board, sheet, settings, leave, next, changed, won
     setVisible(on) {
       visible = on;
       clock();
+      if (on) waitForChild(true);
+      else hush();
       if (!on && demo?.playing) commands.demoPause();
       else if (!on && game) changed(state());
     },

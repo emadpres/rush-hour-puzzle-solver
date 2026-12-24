@@ -34,12 +34,13 @@ function bordersFromColours(colours) {
 }
 
 /**
- * Returns { cars, doubtful }: doubtful is a list of [row, col] to check. No
- * cars at all when it is only a guess. `strong` is how strong the lines are.
+ * Returns { cars, doubtful, plain }. `doubtful` is a list of [row, col] to
+ * check. `plain` is true for cars without colours, like white paper. No cars at
+ * all when it is only a guess. `strong` is how strong the lines are.
  */
 export function readCars({ borders, colours = null, strong = 255 }) {
   if (strong < FAINT) {
-    if (!colours) return { cars: [], doubtful: [] };
+    if (!colours) return { cars: [], doubtful: [], plain: false };
     borders = bordersFromColours(colours);
   }
 
@@ -90,9 +91,11 @@ export function readCars({ borders, colours = null, strong = 255 }) {
       }
     }
   }
-  if (cells.size > TOO_MANY) return { cars: [], doubtful: [] };
+  if (cells.size > TOO_MANY) return { cars: [], doubtful: [], plain: false };
+  const { painted, plain } = paint(chosen.map(({ car }) => car), colours);
   return {
-    cars: paint(chosen.map(({ car }) => car), colours),
+    cars: painted,
+    plain,
     doubtful: [...cells].sort((a, b) => a - b).map((cell) => [Math.floor(cell / SIZE), cell % SIZE]),
   };
 }
@@ -149,13 +152,14 @@ const isPlain = ([x, y, bright]) => Math.hypot(x, y) < 0.2 && bright > 0.6 * 0.7
 /**
  * Gives every car an id. The one in the exit row that is next to the exit must
  * be the red one, whatever it looks like. The others get the colour they have,
- * and plain paper simply gets different ones.
+ * and plain paper simply gets different ones. Returns { painted, plain }.
  */
 function paint(cars, colours) {
   const inExitRow = cars.filter((car) => car.horizontal && car.row === DEFAULT_EXIT_ROW);
   const escaping = inExitRow.sort((a, b) => b.col - a.col)[0];
   const free = new Set(PLAIN);
   const ids = new Map(escaping ? [[escaping, ESCAPING]] : []);
+  let without = 0; // cars that have no colour
 
   if (colours) {
     const brightest = colours.map((c) => Math.max(...c)).sort((a, b) => b - a);
@@ -176,6 +180,7 @@ function paint(cars, colours) {
         wishes.push({ car, id, far: Math.hypot(...its.map((v, k) => v - other[k])) });
       }
     }
+    without = plain.length;
     // One white car among coloured ones really is the white one.
     if (plain.length === 1 && cars.length > 3) {
       ids.set(plain[0], "L");
@@ -187,7 +192,7 @@ function paint(cars, colours) {
       free.delete(id);
     }
   }
-  return [...cars].sort((a, b) => a.row - b.row || a.col - b.col).map((car) => {
+  const painted = [...cars].sort((a, b) => a.row - b.row || a.col - b.col).map((car) => {
     if (!ids.has(car)) {
       const [id] = free;
       ids.set(car, id);
@@ -195,4 +200,5 @@ function paint(cars, colours) {
     }
     return { id: ids.get(car), ...car };
   });
+  return { painted, plain: without > cars.length / 2 };
 }

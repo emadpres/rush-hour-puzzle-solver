@@ -25,7 +25,7 @@ const PROBLEMS = {
   "escaping-car-vertical": "The red car must point towards the exit.",
 };
 
-export function createSolveTab(root, settings) {
+export function createSolveTab(root, settings, voices) {
   let editing = true;
   let cars = [];
   let colour = ESCAPING;
@@ -38,6 +38,7 @@ export function createSolveTab(root, settings) {
   let shot = null; // { picture, grid } as it was photographed, never saved
   let read = null; // the cars the camera found, while nobody changed them
   let doubtful = []; // squares that somebody should check
+  let plain = false; // the real cars have no colours, like white paper
   let visible = false;
 
   const commands = {
@@ -49,11 +50,13 @@ export function createSolveTab(root, settings) {
     },
     clear() {
       edit([]);
+      plain = false;
       colour = ESCAPING;
       render();
     },
     example() {
       edit(parseGrid(EXAMPLE).cars);
+      plain = false;
       colour = nextUnused(IDS, cars, colour);
       render();
     },
@@ -75,7 +78,7 @@ export function createSolveTab(root, settings) {
           message = null;
           palette.hidden = true;
           showPhoto(null);
-          player.start(asked, result.moves);
+          player.start(asked, result.moves, { plain });
           return;
         }
         message = result
@@ -88,6 +91,7 @@ export function createSolveTab(root, settings) {
       openEditor(player.cars());
     },
     fresh() {
+      plain = false;
       openEditor([]);
     },
     scan() {
@@ -179,6 +183,7 @@ export function createSolveTab(root, settings) {
       edit(found.cars);
       read = found.cars;
       doubtful = found.doubtful;
+      plain = found.plain;
       colour = nextUnused(IDS, cars, ESCAPING);
     }
     if (cars.length === 0) message = "Got it! Now trace each car: choose its colour and drag along it.";
@@ -229,7 +234,7 @@ export function createSolveTab(root, settings) {
   }
 
   const player = createPlayer({
-    board, sheet, settings,
+    board, sheet, settings, voices,
     leave: { do: "change", label: "Change board" },
     next: { do: "fresh", label: "New board" },
     changed: keep,
@@ -268,7 +273,7 @@ export function createSolveTab(root, settings) {
   }
 
   function keep(playing = null) {
-    save("solve", { editing, cars, colour, playing });
+    save("solve", { editing, cars, colour, plain, playing });
   }
 
   function render() {
@@ -337,6 +342,7 @@ export function createSolveTab(root, settings) {
     try {
       if (!good(saved.cars)) return;
       cars = saved.cars;
+      plain = saved.plain === true;
       if (IDS.includes(saved.colour)) colour = saved.colour;
       if (saved.playing && good(saved.playing.game.cars)) {
         editing = false;

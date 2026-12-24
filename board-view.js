@@ -29,11 +29,14 @@ export function createBoard(root, handlers) {
       <div class="bays"></div>
       <div class="cars"></div>
       <div class="exit" style="--row:${DEFAULT_EXIT_ROW}" aria-hidden="true"><i></i><i></i><i></i></div>
-    </div>`;
+    </div>
+    <p class="bubble" aria-hidden="true" hidden></p>`;
   const lot = root.querySelector(".lot");
   const bays = root.querySelector(".bays");
   const layer = root.querySelector(".cars");
+  const bubble = root.querySelector(".bubble");
   const elements = new Map();
+  let bubbleTimer = 0;
 
   let mode = "watch"; // "edit", "play" or "watch"
   let cars = [];
@@ -153,6 +156,44 @@ export function createBoard(root, handlers) {
       layer.append(ghost);
     }
   }
+
+  // ----------------------------------------------------------------- talking
+
+  /**
+   * A car opens its eyes and says something in a bubble. It goes away after a
+   * while, or with `stay` when the next one comes or hush() is called.
+   */
+  function say(id, text, { stay = false } = {}) {
+    hush();
+    const entry = elements.get(id);
+    if (!entry) return;
+    entry.element.classList.add("talks");
+    bubble.textContent = text;
+    bubble.hidden = false;
+
+    const { car } = entry;
+    const cell = bays.clientWidth / SIZE;
+    const [left, top] = [bays.offsetLeft + lot.offsetLeft, bays.offsetTop + lot.offsetTop];
+    const [wide, tall] = car.horizontal ? [car.len, 1] : [1, car.len];
+    // Above the car, or below it when there is no room.
+    const under = car.row * cell < bubble.offsetHeight + 6;
+    const x = left + (car.col + wide / 2) * cell;
+    const y = top + (car.row + (under ? tall : 0)) * cell;
+    const half = bubble.offsetWidth / 2;
+    const middle = Math.max(half + 2, Math.min(root.clientWidth - half - 2, x));
+    bubble.classList.toggle("under", under);
+    bubble.style.setProperty("--tip", `${Math.max(-half + 18, Math.min(half - 18, x - middle))}px`);
+    bubble.style.left = `${middle}px`;
+    bubble.style.top = `${y}px`;
+    if (!stay) bubbleTimer = setTimeout(hush, 1600 + text.length * 65);
+  }
+
+  function hush() {
+    clearTimeout(bubbleTimer);
+    bubble.hidden = true;
+    for (const { element } of elements.values()) element.classList.remove("talks");
+  }
+  addEventListener("resize", hush);
 
   /** The escaping car leaves through the exit. */
   function driveOut(id) {
@@ -374,5 +415,5 @@ export function createBoard(root, handlers) {
   }
 
   setMode("watch");
-  return { setCars, setMode, setMarks, setPhoto, driveOut, cancel: cancelGesture };
+  return { setCars, setMode, setMarks, setPhoto, driveOut, say, hush, cancel: cancelGesture };
 }

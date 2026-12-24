@@ -7,9 +7,12 @@ import { ESCAPING } from "./grid.js";
 import { LEVELS } from "./generator.js";
 import { onHistory, clearHistory } from "./history.js";
 import { timeText } from "./player.js";
+import { plural } from "./sheet.js";
 import { createMatcher } from "./matcher.js";
 import { createMagicView } from "./magic-view.js";
 import { createDrawingGuide } from "./drawing-guide.js";
+import { characterOf } from "./lines.js";
+import { TO_RECORD } from "./voices.js";
 import { load } from "./store.js";
 
 const TITLES = {
@@ -28,7 +31,7 @@ const EXPLAIN = {
   incomplete: "Some files are missing. Connect to the internet and tap Reload everything.",
 };
 
-export function createSettingsTab(root, settings, offline) {
+export function createSettingsTab(root, settings, voices, offline) {
   root.classList.add("settings");
   root.innerHTML = `
     <div class="sheet">
@@ -40,6 +43,23 @@ export function createSettingsTab(root, settings, offline) {
         <p class="message" role="status" data-part="message" hidden></p>
         <p class="quiet" data-part="version"></p>
         <p class="quiet" data-part="iphone" hidden>On iPhone: tap Share, then Add to Home Screen. Open the app once from its new icon while you are online, because the icon keeps its own copy of the files.</p>
+      </div>
+      <div class="group">
+        <h2>Talking cars</h2>
+        <label class="switch">Cars talk
+          <input type="checkbox" id="talk-on">
+        </label>
+        <p class="quiet">They say their hints in a bubble, and out loud when the sound is on. The speaker at the top switches the sound.</p>
+        <div class="group" data-part="voices">
+          <div class="levels two" role="group" aria-label="Voice">
+            <button type="button" data-voice="phone">Phone voice</button>
+            <button type="button" data-voice="mine">My voice</button>
+          </div>
+          <p class="quiet" data-part="voice-note"></p>
+          <button type="button" class="wide" data-part="try">Listen</button>
+          <ol class="takes" hidden></ol>
+          <div class="more"><button type="button" data-part="takes-gone" hidden>Delete my recordings</button></div>
+        </div>
       </div>
       <div class="group">
         <h2>Magic window</h2>
@@ -122,6 +142,103 @@ export function createSettingsTab(root, settings, offline) {
   });
   showCars();
 
+  // ----------------------------------------------------------- talking cars
+
+  const talkOn = root.querySelector("#talk-on");
+  const takes = root.querySelector(".takes");
+  const setTalk = (changes) => {
+    settings.set({ talk: { ...settings.get().talk, ...changes } });
+    showTalk();
+  };
+  talkOn.addEventListener("change", () => setTalk({ on: talkOn.checked }));
+  for (const choice of root.querySelectorAll("[data-voice]")) {
+    choice.addEventListener("click", () => {
+      voices.stop();
+      setTalk({ voice: choice.dataset.voice });
+    });
+  }
+
+  // One truck, one car and the red car, so everybody hears the difference.
+  const CAST = [{ id: "G", len: 3 }, { id: "A", len: 2 }, { id: "R", len: 2 }];
+  let turn = 0;
+  part("try").addEventListener("click", () => {
+    const car = CAST[turn % CAST.length];
+    const line = TO_RECORD.find(({ key }) => key === ["over1", "better1", "free"][turn % CAST.length]);
+    turn++;
+    voices.say([line], characterOf(car), { always: true });
+  });
+
+  let recording = null; // { key, finish } or { key } while it starts
+  let trouble = "";
+  takes.innerHTML = TO_RECORD.map(({ key, text }) => `
+    <li data-key="${key}"><span>${text}</span>
+      <button type="button" data-take="play">Play</button>
+      <button type="button" data-take="record">Record</button></li>`).join("");
+  takes.addEventListener("click", async (event) => {
+    const action = event.target.closest("button")?.dataset.take;
+    const key = event.target.closest("li")?.dataset.key;
+    if (action === "play") voices.playBack(key).catch(() => {});
+    if (action !== "record") return;
+    if (recording) {
+      recording.finish?.(); // tapping again ends it
+      return;
+    }
+    trouble = "";
+    recording = { key };
+    showTalk();
+    try {
+      const { finish, done } = await voices.record(key);
+      recording = { key, finish };
+      showTalk();
+      if (await done) voices.playBack(key).catch(() => {});
+      else trouble = "I didn't hear anything. Please try again, a bit louder.";
+    } catch (error) {
+      trouble = error?.name === "NotAllowedError"
+        ? "The microphone is blocked. Allow it for this app in the phone's settings."
+        : "Recording didn't work on this phone.";
+    }
+    recording = null;
+    showTalk();
+  });
+  let sureTakes = false;
+  part("takes-gone").addEventListener("click", async () => {
+    if (sureTakes) await voices.removeAll().catch(() => {});
+    sureTakes = !sureTakes;
+    showTalk();
+  });
+
+  function showTalk() {
+    const { on, voice } = settings.get().talk;
+    const have = voices.recorded();
+    talkOn.checked = on;
+    part("voices").hidden = !on;
+    for (const choice of root.querySelectorAll("[data-voice]")) {
+      choice.setAttribute("aria-pressed", String(choice.dataset.voice === voice));
+    }
+    takes.hidden = voice !== "mine";
+    for (const item of takes.children) {
+      const { key } = item.dataset;
+      const mine = recording?.key === key;
+      item.classList.toggle("done", have.has(key));
+      const [play, record] = item.querySelectorAll("button");
+      play.disabled = !have.has(key) || recording !== null;
+      record.disabled = recording !== null && !mine;
+      record.textContent = mine ? "Stop" : have.has(key) ? "Again" : "Record";
+      record.classList.toggle("live", mine);
+    }
+    const left = TO_RECORD.length - have.size;
+    part("voice-note").textContent = trouble || (voice === "phone"
+      ? "Small cars talk high and fast, trucks low and slow."
+      : left === TO_RECORD.length
+        ? "Tap Record, say the sentence in any language you like, then tap Stop. The recordings stay on this phone."
+        : left ? `${plural(left, "sentence")} to go. The phone voice says those for now.`
+          : "All cars use your voice now, each at its own speed.");
+    part("takes-gone").hidden = voice !== "mine" || have.size === 0;
+    part("takes-gone").textContent = sureTakes ? "Tap again to delete them" : "Delete my recordings";
+  }
+  voices.ready.then(showTalk);
+  showTalk();
+
   // --------------------------------------------------------------- my board
 
   const SIZES = {
@@ -174,7 +291,7 @@ export function createSettingsTab(root, settings, offline) {
   });
   let magic = null;
   part("magic").addEventListener("click", () => {
-    magic ??= createMagicView();
+    magic ??= createMagicView(voices);
     magic.open();
   });
   part("printed").addEventListener("click", () => {
@@ -258,5 +375,16 @@ export function createSettingsTab(root, settings, offline) {
     part("iphone").hidden = !iphone || standalone || state.status === "unavailable";
   });
 
-  return { setVisible: (on) => on && showSpeed() };
+  return {
+    refresh: showTalk,
+    setVisible(on) {
+      if (on) {
+        showSpeed();
+        showTalk();
+      } else {
+        recording?.finish?.();
+        voices.stop();
+      }
+    },
+  };
 }

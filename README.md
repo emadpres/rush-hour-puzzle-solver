@@ -43,6 +43,13 @@ With a printer, print `print/test-board.pdf` at 100%, or put the markers from
 Settings. Or open `screen-board.html` on a laptop or tablet and point the phone
 at that.
 
+## Talking cars
+
+The car of a hint opens its eyes and says it in a bubble, and out loud when the
+sound is on. The voice is the phone's own (`speechSynthesis`), or 14 sentences
+that somebody records in Settings, in any language. Recordings stay on the
+phone, in IndexedDB. The sentences are in `lines.js`.
+
 ## The magic window (early test)
 
 In Settings, under "Magic window". "Speed check" plays a short film and measures
@@ -75,12 +82,13 @@ would stay on the old version.
 | `scanner.js`, `camera.js`, `guide.js` | Live camera view, advice and automatic photo |
 | `vision.js`, `vision-worker.js`, `vision-client.js` | Find the board with OpenCV, in a Web Worker |
 | `tracker.js`, `gravity.js` | Follow a board, or any table, from picture to picture |
-| `magic-view.js`, `scene3d.js`, `lines.js` | The magic window: 3D cars, and what they say |
+| `magic-view.js`, `scene3d.js`, `lines.js` | The magic window with 3D cars; what the cars say and how they sound |
 | `paper.js` | Find a board drawn with a pen, or four papers with dots around a board |
 | `car-reader.js` | Work out the cars from the grid lines they cover. No browser code |
 | `corner-editor.js` | Four dots to drag onto the corners of the grid in a photo |
 | `drawing-guide.js` | Shows how to draw a board |
 | `matcher.js`, `geometry.js` | "Match printed markers" for other boards |
+| `voices.js` | Speaks with the phone's voice or with recordings, and records them |
 | `lib/opencv.js` | OpenCV.js 5.0.0, from `@techstark/opencv-js` 5.0.0-release.1 |
 | `offline.js`, `sw.js`, `version.json` | Offline copy, status and "Reload everything" |
 | `store.js`, `history.js` | Remember the board, settings and finished puzzles on the phone |

@@ -10,7 +10,8 @@
 //   solution,   the shortest solution from the start
 // }
 
-import { applyMove, isSolved } from "./grid.js";
+import { applyMove, isSolved, ESCAPING } from "./grid.js";
+import { nameOf } from "./palette.js";
 
 export const MAX_HINT = 3;
 
@@ -61,6 +62,27 @@ export function restart(game) {
 export function directionOf(car, delta) {
   if (car.horizontal) return delta < 0 ? "left" : "right";
   return delta < 0 ? "up" : "down";
+}
+
+const ROWS = ["top", "second", "third", "fourth", "fifth", "bottom"];
+const COLUMNS = ["left", "second", "third", "fourth", "fifth", "right"];
+
+/**
+ * How to call a car in a sentence. `plain` is for cars without colours, like
+ * white paper: then its length and place must do, "short car in the top row".
+ */
+export function callCar(car, cars, plain = false) {
+  if (!plain) return nameOf(car);
+  const line = (c) => (c.horizontal ? c.row : c.col);
+  const place = car.horizontal ? `${ROWS[line(car)]} row` : `${COLUMNS[line(car)]} column`;
+  if (car.id === ESCAPING) return `red car in the ${place}`;
+  const name = `${car.len === 3 ? "long" : "short"} car in the ${place}`;
+  // Two cars of the same length in one line: which of the two?
+  const twin = cars.find((other) => other.id !== car.id && other.horizontal === car.horizontal &&
+    line(other) === line(car) && other.len === car.len);
+  if (!twin) return name;
+  return `${name}, ${car.horizontal ? (car.col < twin.col ? "on the left" : "on the right")
+    : (car.row < twin.row ? "at the top" : "at the bottom")}`;
 }
 
 /** How far a car can slide each way: { min, max } as deltas, e.g. -2 and 1. */
