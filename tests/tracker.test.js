@@ -196,3 +196,63 @@ test("works out how the table lies, even when the motion sensor is wrong", () =>
   }
   table.ground.delete();
 });
+
+test("lies still on the table during a long walk around it", () => {
+  tracker.forget();
+  const random = randomNumbers(3);
+  const table = paperTable(random);
+  let placed = null;
+  for (let i = 0; i < 700; i++) {
+    const t = i / 30;
+    const photo = spoil(takePhoto(cv, {
+      ...table, width: WIDTH, tall: TALL, angle: 52 + 13 * Math.sin(t * 0.8),
+      around: 55 * Math.sin(t * 0.5), away: 17 + 4 * Math.sin(t * 0.45), spin: 9 * Math.sin(t * 0.8),
+    }), random);
+    const { view, settled } = tracker.step(photo, { up: i === 2 ? photo.up : null });
+    if (i === 100) {
+      assert.ok(settled);
+      placed = CORNERS.map((c) => spotAt(photo, inPicture(view, [...c, 0])));
+    }
+    if (i > 100 && i % 10 === 0) {
+      CORNERS.forEach((corner, k) => {
+        const off = far(inPicture(view, [...corner, 0]), photo.see([...placed[k], 0]));
+        assert.ok(off < 6, `picture ${i}: ${off.toFixed(1)} pixels off`);
+      });
+    }
+  }
+  table.ground.delete();
+});
+
+test("finds the table again by itself, but not another one", () => {
+  tracker.forget();
+  const random = randomNumbers(6);
+  const table = paperTable(random);
+  const other = paperTable(randomNumbers(77));
+  const plain = new cv.Mat(840, 840, cv.CV_8UC4, new cv.Scalar(120, 110, 100, 255));
+  const step = (i, { ground, edge }, more = {}, up = false) => {
+    const photo = spoil(takePhoto(cv, { ground, edge, ...held(i / 30), ...more }), random);
+    return { photo, ...tracker.step(photo, { markers: PRINTED_MARKERS, up: up ? photo.up : null }) };
+  };
+  let answer;
+  for (let i = 0; i < 90; i++) answer = step(i, table, {}, i === 2);
+  const placed = CORNERS.map((c) => spotAt(answer.photo, inPicture(answer.view, [...c, 0])));
+
+  for (let i = 90; i < 110; i++) answer = step(i, { ground: plain, edge: 4 });
+  assert.equal(answer.view, null);
+  assert.ok(answer.missing, "it looks for the table");
+  for (let i = 110; i < 140; i++) answer = step(i, other);
+  assert.equal(answer.view, null, "another magazine is not the same");
+
+  // Back, but from the side.
+  let waited = 0;
+  do answer = step(140 + waited, table, { around: 35, away: 19 });
+  while (!answer.view && ++waited < 40);
+  assert.ok(answer.view, "found it");
+  assert.ok(!answer.missing && answer.settled);
+  CORNERS.forEach((corner, k) => {
+    const off = far(inPicture(answer.view, [...corner, 0]), answer.photo.see([...placed[k], 0]));
+    assert.ok(off < 6, `${off.toFixed(1)} pixels off`);
+  });
+  for (const { ground } of [table, other]) ground.delete();
+  plain.delete();
+});

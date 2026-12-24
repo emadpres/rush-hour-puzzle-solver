@@ -373,6 +373,8 @@ export function createMagicView() {
     if (mine !== session) return camera.close();
     source = camera;
 
+    let goneAt = null; // when the table went out of sight
+    let refound = 0;
     let foundAt = null; // when it first held on to this table
     let act = null; // the puzzle, once the app knows how the table lies
     let actFrom = 0;
@@ -389,6 +391,7 @@ export function createMagicView() {
       place() {
         if (!place) return {};
         place = null;
+        goneAt = null;
         foundAt = null;
         act = null;
         const up = gravity.up();
@@ -403,10 +406,18 @@ export function createMagicView() {
       onPicture(answer, s, tried) {
         const now = performance.now();
         if (tried) failed = !answer.view;
-        if (!answer.view) {
+        if (answer.missing) {
+          // The app looks for the table by itself. The puzzle waits.
+          if (goneAt === null) goneAt = now;
+        } else if (!answer.view) {
           foundAt = null;
           act = null;
         } else {
+          if (goneAt !== null) {
+            actFrom += now - goneAt;
+            goneAt = null;
+            refound++;
+          }
           if (foundAt === null) {
             foundAt = now;
             if (!good) {
@@ -418,13 +429,16 @@ export function createMagicView() {
             act = tableScene();
             actFrom = now;
           }
-          about = `sure to ${answer.spread.toFixed(1)} degrees, first idea ${answer.corrected.toFixed(0)} degrees off, ` +
+          about = `found again ${refound} times, sure to ${answer.spread.toFixed(1)} degrees, first idea ${answer.corrected.toFixed(0)} degrees off, ` +
             `lens ${answer.lens.toFixed(2)}, camera ${video.videoWidth}x${video.videoHeight}, ${gravity.describe()}`;
         }
 
         const speed = good && now - good.at > 1500
           ? `${Math.round(((s.pictures - good.pictures) * 1000) / (now - good.at))} pictures a second. ` : "";
-        if (act) {
+        if (answer.missing) {
+          show("Where is the table? Look at it again.",
+            "The puzzle comes back by itself.", [["finish", "Finish"], ["place", "Put it here", true]]);
+        } else if (act) {
           show("Walk around it, go closer, look from the side!",
             `${speed}${answer.kind === "markers" ? "Holding on to the board." : `Holding on to ${answer.points} points.`}`,
             [["finish", "Finish"], ...(answer.kind === "table" ? [["again", "Place again", true]] : [])]);
@@ -452,6 +466,7 @@ export function createMagicView() {
     };
     actionsLater.again = async () => {
       await forget();
+      goneAt = null;
       foundAt = null;
       act = null;
       place = true;

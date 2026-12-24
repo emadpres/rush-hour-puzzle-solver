@@ -19,9 +19,12 @@ function createTracker(cv, findMarkers) {
   const CELLS = [7, 9]; // points are spread over this many parts of the picture
   const FIND_MARKERS_EVERY = 10; // pictures
   const REFILL_EVERY = 12;
+  const LINE_UP_EVERY = 6;
+  const MOST_KEPT = 12; // pictures of the table to line up with
   const USUAL_LENS = 0.8; // fits most phones and tablets
   const MOST_VIEWS = 24;
   const IDEAS = 5;
+  const ENOUGH = 40; // views after the angle is settled, then it is left alone
   // How far off the first idea of the table may be, in radians.
   const [GUESSED, SENSED, TRUSTED] = [0.6, 0.15, 0.03];
 
@@ -33,6 +36,8 @@ function createTracker(cv, findMarkers) {
   let table = null; // see "how the table lies"
   let views = []; // the surface from clearly different sides
   let lens = USUAL_LENS; // focal length divided by the longer side of the frame
+  let kept = []; // { grey, surface, spots }, see "lining up with kept pictures"
+  let missing = 0; // how many pictures ago the table was lost, or 0
   let kind = null; // "markers" or "table"
   let count = 0;
 
@@ -86,6 +91,24 @@ function createTracker(cv, findMarkers) {
     kind = null;
     table = null;
     views = [];
+    missing = 0;
+    for (const { grey, spots } of kept) {
+      grey.delete();
+      spots?.keys.delete();
+      spots?.codes.delete();
+    }
+    kept = [];
+  }
+
+  /** Out of sight. A board is found by its markers, a table by its pictures. */
+  function lose() {
+    if (kind !== "table") {
+      letGo();
+      return;
+    }
+    points = [];
+    surface = null;
+    missing = 1;
   }
 
   // ------------------------------------------------------ following points
@@ -120,10 +143,10 @@ function createTracker(cv, findMarkers) {
     const agree = use(new cv.Mat());
     const map = use(cv.findHomography(on, at, cv.RANSAC, 2.5, agree));
     if (map.rows !== 3) return null;
-    const kept = points.filter((_, i) => agree.data[i]);
+    const agreed = points.filter((_, i) => agree.data[i]);
     const needed = kind === "markers" ? 7 : FEWEST;
-    if (kept.length < needed || kept.length < n * 0.35) return null;
-    points = kept;
+    if (agreed.length < needed || agreed.length < n * 0.35) return null;
+    points = agreed;
     return [...map.data64F];
   }
 
@@ -195,6 +218,139 @@ function createTracker(cv, findMarkers) {
       });
   }
 
+  // --------------------------------------- lining up with kept pictures
+
+  // Following from picture to picture creeps: every step is off by a hair, and
+  // that adds up. So a few pictures are kept, and the table is lined up with
+  // the best one of them again and again. They also help to find the table
+  // again after it was out of sight.
+
+  /** How useful a kept picture is for this view: 1 is best, 0 is useless. */
+  function usefulness(picture, view, cols, rows) {
+    const back = multiply(picture.surface, invert(view));
+    let inside = 0;
+    let stretch = 0;
+    for (let i = 0; i < 25; i++) {
+      const x = ((i % 5) + 0.5) * (cols / 5);
+      const y = (Math.floor(i / 5) + 0.5) * (rows / 5);
+      const [a, b, c] = [[x, y], [x + 4, y], [x, y + 4]].map((spot) => project(back, spot));
+      if (a[0] < 8 || a[1] < 8 || a[0] > picture.grey.cols - 8 || a[1] > picture.grey.rows - 8) continue;
+      const area = ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 16;
+      if (!(area > 0)) continue;
+      inside++;
+      stretch += Math.abs(Math.log2(area));
+    }
+    return inside === 0 ? 0 : inside / 25 - (0.12 * stretch) / inside;
+  }
+
+  function keep(grey) {
+    if (kept.length < MOST_KEPT) kept.push({ grey: grey.clone(), surface, spots: null });
+  }
+
+  /** Takes out the creeping. Returns whether it could line up. */
+  function lineUp(use, grey) {
+    // The oldest ones have crept the least.
+    const scores = kept.map((picture, i) => usefulness(picture, surface, grey.cols, grey.rows) - 0.01 * i);
+    const score = Math.max(...scores);
+    const best = kept[scores.indexOf(score)];
+    let done = false;
+    if (score > 0.3) {
+      const turned = use(new cv.Mat());
+      const over = multiply(surface, invert(best.surface));
+      // Not smoothed: that's four times faster, and over all points as exact.
+      cv.warpPerspective(best.grey, turned, use(cv.matFromArray(3, 3, cv.CV_64F, over)),
+        new cv.Size(grey.cols, grey.rows), cv.INTER_NEAREST);
+      const back = invert(over);
+      const seen = points.filter(({ at }) => {
+        const [x, y] = project(back, at);
+        return x > 10 && y > 10 && x < best.grey.cols - 10 && y < best.grey.rows - 10;
+      });
+      const pairs = seen.length < FEWEST ? [] : match(use, grey, turned, seen.map((p) => p.at));
+      if (pairs.length >= FEWEST && pairs.length > seen.length * 0.3) {
+        const flat = (k) => use(cv.matFromArray(pairs.length, 1, cv.CV_32FC2, pairs.flatMap((pair) => pair[k])));
+        const agree = use(new cv.Mat());
+        const fix = use(cv.findHomography(flat(1), flat(0), cv.RANSAC, 1.5, agree));
+        const right = agree.data.reduce((sum, v) => sum + v, 0);
+        if (fix.rows === 3 && right >= FEWEST && right > pairs.length * 0.5) {
+          surface = multiply([...fix.data64F], surface);
+          const home = invert(surface);
+          points = points.map((point) => ({ ...point, on: project(home, point.at) }));
+          done = true;
+        }
+      }
+    }
+    if (score < 0.62) keep(grey);
+    return done;
+  }
+
+  /** Follows spots from one picture to another: a list of [from, to]. */
+  function match(use, one, two, spots) {
+    const [to, back, found, foundBack, error] = Array.from({ length: 5 }, () => use(new cv.Mat()));
+    const from = use(cv.matFromArray(spots.length, 1, cv.CV_32FC2, spots.flat()));
+    const area = new cv.Size(17, 17);
+    cv.calcOpticalFlowPyrLK(one, two, from, to, found, error, area, 2);
+    cv.calcOpticalFlowPyrLK(two, one, to, back, foundBack, error, area, 2);
+    const [t, b] = [to.data32F, back.data32F];
+    return spots.flatMap(([x, y], i) =>
+      (found.data[i] && foundBack.data[i] && Math.hypot(b[2 * i] - x, b[2 * i + 1] - y) < 0.5
+        ? [[[x, y], [t[2 * i], t[2 * i + 1]]]] : []));
+  }
+
+  // Spots that are easy to recognise, with a code for how each one looks.
+  function describe(grey) {
+    const finder = new cv.ORB(600);
+    const all = new cv.Mat();
+    const keys = new cv.KeyPointVector();
+    const codes = new cv.Mat();
+    finder.detectAndCompute(grey, all, keys, codes);
+    finder.delete();
+    all.delete();
+    return { keys, codes };
+  }
+
+  /** Looks for the lost table in this picture, with one kept picture at a time. */
+  function search(use, grey) {
+    const picture = kept[(missing * 5 + kept.length - 1) % kept.length];
+    picture.spots ??= describe(picture.grey);
+    const now = describe(grey);
+    use(now.keys);
+    use(now.codes);
+    if (now.codes.rows < 20 || picture.spots.codes.rows < 20) return false;
+    const matcher = use(new cv.BFMatcher(cv.NORM_HAMMING, false));
+    const matches = use(new cv.DMatchVectorVector());
+    matcher.knnMatch(picture.spots.codes, now.codes, matches, 2);
+    const [from, to] = [[], []];
+    for (let i = 0; i < matches.size(); i++) {
+      const pair = matches.get(i);
+      if (pair.size() === 2 && pair.get(0).distance < 0.75 * pair.get(1).distance) {
+        const [a, b] = [picture.spots.keys.get(pair.get(0).queryIdx).pt, now.keys.get(pair.get(0).trainIdx).pt];
+        from.push(a.x, a.y);
+        to.push(b.x, b.y);
+      }
+      pair.delete();
+    }
+    const n = from.length / 2;
+    if (n < 15) return false;
+    const agree = use(new cv.Mat());
+    const map = use(cv.findHomography(use(cv.matFromArray(n, 1, cv.CV_32FC2, from)),
+      use(cv.matFromArray(n, 1, cv.CV_32FC2, to)), cv.RANSAC, 3, agree));
+    const right = agree.data.reduce((sum, v) => sum + v, 0);
+    if (map.rows !== 3 || right < 15 || right < n * 0.4) return false;
+
+    surface = multiply([...map.data64F], picture.surface);
+    if (usefulness(picture, surface, grey.cols, grey.rows) > 0.2) {
+      addSpots(use, grey);
+      // Only believe it when the pictures really line up.
+      if (points.length >= FEWEST * 1.5 && lineUp(use, grey)) {
+        missing = 0;
+        return true;
+      }
+    }
+    points = [];
+    surface = null;
+    return false;
+  }
+
   // --------------------------------------------------------------- placing
 
   /** The board on a table with this way up, in the middle of the picture. */
@@ -222,16 +378,19 @@ function createTracker(cv, findMarkers) {
       return;
     }
     kind = "table";
+    keep(grey);
     const from = up[2] < -0.35 ? up : USUAL_UP;
     table = {
       first: from, up: from, shown: from,
       lens, shownLens: lens, spread: 90, picture: { ...picture, data: null },
       doubt: sensed && from === up ? SENSED : GUESSED, // of the first idea
-      ideas: [], settled: false, turning: false,
+      ideas: [], settled: false, learned: 0, turning: false,
     };
   }
 
   const USUAL_UP = unit([0, -0.5, -0.87]);
+  const OTHER_STARTS = [USUAL_UP, [0, -0.9, -0.6], [0, -0.15, -1], [-0.6, -0.4, -0.8], [0.6, -0.4, -0.8], [0, 0.4, -0.9]]
+    .map(unit);
 
   // ---------------------------------------------------- how the table lies
 
@@ -305,7 +464,7 @@ function createTracker(cv, findMarkers) {
       const next = change(now, step.map((v) => v * Math.min(1, 0.5 / length_)));
       const nextList = errors(next);
       const nextCost = total(nextList);
-      const fine = nextCost < cost && next.lens > 0.4 && next.lens < 1.6 && (!next.up || next.up[2] < -0.2);
+      const fine = nextCost < cost && next.lens > 0.55 && next.lens < 1.6 && (!next.up || next.up[2] < -0.2);
       if (fine) {
         const small = cost - nextCost < cost * 1e-4;
         [now, list, cost] = [next, nextList, nextCost];
@@ -360,6 +519,7 @@ function createTracker(cv, findMarkers) {
       return Math.max(...now.map((p, i) =>
         Math.hypot(p[0] - m[0] - list[i][0] + o[0], p[1] - m[1] - list[i][1] + o[1])));
     };
+    if (table && (table.learned > ENOUGH || picture.width !== table.picture.width)) return;
     if (views.length > 0 && Math.min(...views.map((view) => apart(shape(view)))) < picture.width * 0.025) return;
     views.push(surface);
     if (views.length > MOST_VIEWS) views.splice(1 + Math.floor((count * 7) % (MOST_VIEWS - 1)), 1);
@@ -369,9 +529,14 @@ function createTracker(cv, findMarkers) {
       lens = improve({ up: null, lens }, picture).lens;
       return;
     }
-    // Start from several sides, so it can't get stuck on a wrong one.
-    const starts = table.settled ? [table.up] : [table.up, table.first, USUAL_UP, unit([0, -0.15, -1]), unit([0, -0.9, -0.6]),
-      unit([-0.6, -0.4, -0.8]), unit([0.6, -0.4, -0.8])];
+    // Start from several sides, a few at a time, so it can't get stuck on a
+    // wrong one.
+    const starts = [table.up];
+    if (table.settled) table.learned++;
+    else {
+      const turn = 2 * (views.length % 3);
+      starts.push(table.first, OTHER_STARTS[turn], OTHER_STARTS[turn + 1]);
+    }
     const best = starts.map((up) => improve({ up, lens: table.lens }, picture))
       .reduce((a, b) => (b.cost < a.cost * 0.98 ? b : a));
     table.up = best.up;
@@ -443,8 +608,9 @@ function createTracker(cv, findMarkers) {
      *   markers  where they are on the board, or null to ignore markers
      *   up       place the board on the table now, see placeOnTable
      *
-     * Returns { view, kind, points, lens, settled, spread, corrected }
+     * Returns { view, kind, missing, points, lens, settled, spread, corrected }
      *   view       null when nothing is followed
+     *   missing    whether it is looking for a table that it lost
      *   settled    whether it knows how the table lies
      *   spread     how sure it is about that, in degrees: small is sure
      *   corrected  how far the first idea of the table was off, in degrees
@@ -455,7 +621,12 @@ function createTracker(cv, findMarkers) {
         colour.data.set(picture.data);
         const grey = new cv.Mat();
         cv.cvtColor(colour, grey, cv.COLOR_RGBA2GRAY);
-        if (before && (before.cols !== grey.cols || before.rows !== grey.rows)) forget();
+        if (before && (before.cols !== grey.cols || before.rows !== grey.rows)) {
+          // Turned sideways.
+          before.delete();
+          before = null;
+          if (surface) lose();
+        }
 
         follow(use, grey);
         const due = count % FIND_MARKERS_EVERY === 0 || (kind === "markers" && points.length < 12);
@@ -464,20 +635,24 @@ function createTracker(cv, findMarkers) {
 
         if (up && kind !== "markers") {
           placeOnTable(use, grey, picture, up, sensed);
+        } else if (missing) {
+          if (missing++ % 2 === 1) search(use, grey);
         } else if (kind) {
           const next = fit(use);
           if (next) surface = next;
-          else letGo();
+          else lose();
           if (kind === "markers" && seen && points.filter((p) => p.fixed).length >= 11) addCrossings(grey);
-          if (kind === "table" && (count % REFILL_EVERY === 0 || points.length < MOST / 2)) addSpots(use, grey);
-          if (kind && count % 3 === 0) learn(picture);
+          // The slow jobs take turns, so no single picture takes long.
+          if (kind === "table" && !missing && count % LINE_UP_EVERY === 1) lineUp(use, grey);
+          if (kind === "table" && !missing && (count % REFILL_EVERY === 3 || points.length < MOST / 2)) addSpots(use, grey);
+          if (surface && count % 3 === 2) learn(picture);
         }
 
         before?.delete();
         before = grey;
         count++;
         return {
-          view: surface && solidView(picture), kind, points: points.length,
+          view: surface && solidView(picture), kind, missing: missing > 0, points: points.length,
           lens: table?.lens ?? lens,
           settled: table?.settled ?? true,
           spread: table?.spread ?? 0,

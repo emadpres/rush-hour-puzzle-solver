@@ -30,6 +30,17 @@ test("held sideways, both ways round, whatever the browser calls it", () => {
   }
 });
 
+test("an iPad held sideways that says its screen isn't turned", () => {
+  // Measured on a real one.
+  close(upFromSensor([-6.6, 0.1, -7.2], 0), [0.01, -0.676, -0.737], "iPad");
+  close(upFromSensor([6.6, 0.1, -7.2], 0), [-0.01, -0.676, -0.737], "iPad, the other way round");
+});
+
+test("almost straight down, it takes what the browser says", () => {
+  close(upFromSensor([0.5, 0.6, 9.75], 0), [0.051, -0.061, -0.997], "0");
+  close(upFromSensor([0.5, 0.6, 9.75], 90), [-0.061, -0.051, -0.997], "90");
+});
+
 test("upside down", () => {
   close(upFromSensor([0, -LOW, HIGH], 180), WANT, "Android");
   close(upFromSensor([0, -LOW, HIGH], 0), WANT, "Android, not reported");

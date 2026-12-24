@@ -10,8 +10,8 @@
 // The block below is written by tools/release.mjs. Don't edit it by hand.
 /* release:start */
 const RELEASE = {
-  "version": "0.6.1",
-  "build": "78e55f806b2c",
+  "version": "0.6.2",
+  "build": "22f2a07db091",
   "files": {
     "app.js": {
       "sha256": "299929feecdd7f6bcb13e83836a91a084111e7c1209c430c5acce2d0ba0a1758",
@@ -62,8 +62,8 @@ const RELEASE = {
       "bytes": 2700
     },
     "gravity.js": {
-      "sha256": "a478e00310ce21f111ef2d00fa08a5906ca46a6396bd88af6a0ad45cd9e53103",
-      "bytes": 2573
+      "sha256": "073f4304a68f7251c4aa4dcdfb749bc5133cd4b9ddfe972d772fa4d1344ae0a0",
+      "bytes": 3019
     },
     "grid.js": {
       "sha256": "b14992a402735eade8048d107c1e9215109025ac6bb49a3b4653e304d6d3e4d4",
@@ -110,8 +110,8 @@ const RELEASE = {
       "bytes": 428
     },
     "magic-view.js": {
-      "sha256": "d35f99658da19c078c6f5b4fc778c9f3a7b528cc38e40d552a47461f54286fae",
-      "bytes": 19608
+      "sha256": "e096037a9fa49c3ac32000b09b5a233e4ac14023292e705cd117ea82ddba97a7",
+      "bytes": 20244
     },
     "manifest.webmanifest": {
       "sha256": "3e0c330d18bf227c93a55430db57550ce077d57c9d5865b0e424cde4a2847202",
@@ -186,8 +186,8 @@ const RELEASE = {
       "bytes": 16126
     },
     "tracker.js": {
-      "sha256": "3a9bc69f7d36e9ffab4c481432870e4de614966b8ff619d60610ea1245853631",
-      "bytes": 20672
+      "sha256": "62fec283677c57917060055225127319e09acfa4030cae0551be69d1e78d387c",
+      "bytes": 28078
     },
     "vision-client.js": {
       "sha256": "a1fe04d14be62b9bb8be7f2b8185a8097d0de533e2e43edd39c3bcceb2b147f5",
