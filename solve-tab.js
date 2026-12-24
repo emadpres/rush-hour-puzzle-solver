@@ -9,7 +9,10 @@ import { createSheet, button, more, plural } from "./sheet.js";
 import { findSolution } from "./worker-client.js";
 import { createScanner, toCanvas } from "./scanner.js";
 import { angleLimit } from "./guide.js";
-import { PRINTED_MARKERS } from "./geometry.js";
+import { flatten } from "./vision-client.js";
+import { createCornerDialog } from "./corner-editor.js";
+import { createDrawingGuide } from "./drawing-guide.js";
+import { PRINTED_MARKERS, measureMarkers } from "./geometry.js";
 import { load, save } from "./store.js";
 
 const EXAMPLE = ["AA...B", "C..D.B", "CRRD.B", "C..D..", "E...FF", "E.GGG."];
@@ -31,6 +34,7 @@ export function createSolveTab(root, settings) {
   let scanning = false;
   let advice = null; // what the scanner said last
   let photo = null; // canvas of the board from above, never saved
+  let shot = null; // { picture, grid } as it was photographed, never saved
   let visible = false;
 
   const commands = {
@@ -95,6 +99,12 @@ export function createSolveTab(root, settings) {
     takeNow() {
       scanner.take();
     },
+    draw() {
+      if (scanning) stopScanning();
+      render();
+      guide.open();
+    },
+    corners: () => showCorners(shot.picture, shot.grid),
     hidePhoto() {
       showPhoto(null);
       render();
@@ -133,19 +143,18 @@ export function createSolveTab(root, settings) {
   };
   const scanner = createScanner(cameraView, {
     markers: () => settings.get().board.markers ?? PRINTED_MARKERS,
+    papers: () => settings.get().board.papers ?? null,
     guide: () => ({ limit: angleLimit(height()) }),
     height,
     onAdvice(next) {
       advice = next;
       render();
     },
-    onPhoto(flat) {
+    onPhoto({ picture, flat }) {
       stopScanning();
-      edit([]);
-      colour = ESCAPING;
-      showPhoto(toCanvas(flat));
-      message = "Got it! Now trace each car: choose its colour and drag along it.";
       render();
+      if (flat?.sure) usePhoto(picture, flat);
+      else showCorners(picture, flat?.grid ?? null);
     },
     onProblem(text) {
       stopScanning();
@@ -153,6 +162,47 @@ export function createSolveTab(root, settings) {
       render();
     },
   });
+
+  const cornerDialog = createCornerDialog();
+  const guide = createDrawingGuide({ camera: () => commands.scan() });
+
+  function usePhoto(picture, flat) {
+    // New corners for the same photo keep the cars that were traced already.
+    if (shot?.picture !== picture) {
+      edit([]);
+      colour = ESCAPING;
+    }
+    shot = { picture, grid: flat.grid };
+    showPhoto(toCanvas(flat));
+    message = "Got it! Now trace each car: choose its colour and drag along it.";
+    render();
+  }
+
+  /** Lets the person show where the corners are. */
+  async function showCorners(picture, first) {
+    const grid = await cornerDialog.open(picture, first);
+    if (!grid) return;
+    let flat = null;
+    try {
+      const copy = { ...picture, data: picture.data.slice() };
+      flat = await flatten(copy, {}, { grid, papers: null });
+    } catch {
+      // Explained below.
+    }
+    if (!flat) {
+      message = "That didn't work. Please try another photo.";
+      render();
+      return;
+    }
+    if (flat.dice) {
+      // Next time the papers alone are enough, while they stay there.
+      const papers = measureMarkers(grid, flat.dice);
+      if (papers) {
+        settings.set({ board: { ...settings.get().board, papers: [0, 1, 2, 3].map((i) => papers[i]) } });
+      }
+    }
+    usePhoto(picture, flat);
+  }
 
   function stopScanning() {
     scanning = false;
@@ -162,6 +212,7 @@ export function createSolveTab(root, settings) {
 
   function showPhoto(canvas) {
     photo = canvas;
+    if (!canvas) shot = null;
     board.setPhoto(canvas);
   }
 
@@ -212,9 +263,12 @@ export function createSolveTab(root, settings) {
     cameraView.hidden = !scanning;
     if (scanning) {
       palette.hidden = true;
-      sheet.show(advice?.text ?? "", "The app takes the photo by itself.", [
+      sheet.show(advice?.text ?? "", advice?.stuck
+        ? "Can't it find your board? Tap Take it now, then show the corners yourself."
+        : "The app takes the photo by itself.", [
         button("byHand", "Enter by hand"),
         button("takeNow", "Take it now", { off: !advice?.canTake }),
+        more(button("draw", "No board? Draw one")),
       ]);
       return;
     }
@@ -240,7 +294,7 @@ export function createSolveTab(root, settings) {
 
     const canSolve = !busy && !already && cars.length > 0 && problems.length === 0;
     const quiet = [button("scan", photo ? "New photo" : "Use the camera")];
-    if (photo) quiet.push(button("hidePhoto", "Hide photo"));
+    if (photo) quiet.push(button("corners", "Move corners"), button("hidePhoto", "Hide photo"));
     sheet.show(text, cars.length ? "Tap a car to remove it." : "",
       cars.length || photo
         ? [
@@ -252,7 +306,7 @@ export function createSolveTab(root, settings) {
         : [
             button("example", "Example"),
             button("scan", "Use the camera", { main: true }),
-            undo.length ? more(button("undoEdit", "Undo")) : "",
+            more(...(undo.length ? [button("undoEdit", "Undo")] : []), button("draw", "No board? Draw one")),
           ]);
     keep();
   }

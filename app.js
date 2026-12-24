@@ -12,8 +12,9 @@ const DEFAULTS = {
   showEverything: true,
   cars: DEFAULT_CARS,
   // Sizes of the printed A4 board. `markers` is null for that board, or what
-  // "Match with camera" measured on another one.
-  board: { cellCm: 2.5, carHeightCm: 1, markers: null },
+  // "Match printed markers" measured on another one. `papers` is the same for
+  // four hand-made corners, once somebody showed where the grid is.
+  board: { cellCm: 2.5, carHeightCm: 1, markers: null, papers: null },
 };
 let values = { ...DEFAULTS, ...load("settings", {}) };
 const settings = {

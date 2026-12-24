@@ -8,16 +8,21 @@ import { save } from "./store.js";
 
 export const SHAPE = 1.25; // height of the camera view divided by its width
 const PHOTO = 1080; // width of the final photo, in pixels
+const STUCK = 5000; // milliseconds without seeing any board
 const PAUSE = 90; // milliseconds between two looks, so the phone stays cool
 
 /**
  * options: {
  *   markers()          where the markers are, see geometry.js
+ *   papers()           what is known about hand-made corners, or null; leave
+ *                      it out to accept printed markers only
  *   guide()            { limit, strict } for createGuide
  *   height()           height of the car roofs, in squares
- *   onAdvice({ text, canTake, working })
- *   onPhoto(result)    normally the board seen from above; with `strict`,
- *                      { picture, view } as it was photographed
+ *   onAdvice({ text, canTake, working, stuck })
+ *   onPhoto(result)    { picture, flat }: the photo, and the board seen from
+ *                      above. `flat` is null when the photo was taken by hand
+ *                      and the board wasn't found. With `strict`,
+ *                      { picture, view }
  *   onProblem(text)    the camera can't be used
  * }
  */
@@ -82,6 +87,7 @@ export function createScanner(root, options) {
     let average = null;
     let looks = 0;
     const began = performance.now();
+    let lastSeen = began;
 
     while (mine === session) {
       const started = performance.now();
@@ -89,7 +95,7 @@ export function createScanner(root, options) {
       if (picture) {
         let view;
         try {
-          view = await look(picture, options.markers());
+          view = await look(picture, options.markers(), options.papers?.());
         } catch {
           view = { found: {}, grid: null, angle: null, crisp: 0 };
         }
@@ -101,13 +107,18 @@ export function createScanner(root, options) {
         if (looks > 5 && average > 140 && width > 400) width = 400;
 
         const { code, good, capture } = guide.update({ ...view, shape: SHAPE }, now);
-        const enough = Object.keys(view.found).length >= (strict ? 4 : 3);
+        // Without markers, the corners can still be shown by hand.
+        const enough = options.papers ? looks > 1 : Object.keys(view.found).length >= (strict ? 4 : 3);
         draw(view, code === "ready", good);
-        options.onAdvice({ text: ADVICE[code], canTake: enough, working: false });
+        if (code !== "search") lastSeen = now;
+        options.onAdvice({
+          text: ADVICE[code], canTake: enough, working: false, stuck: now - lastSeen > STUCK,
+        });
 
         if (capture || (takeNow && enough)) {
+          const byHand = takeNow;
           takeNow = false;
-          if (await take(mine, strict)) {
+          if (await take(mine, strict, byHand)) {
             save("scanSpeed", {
               perSecond: Math.round((looks / (now - began)) * 10000) / 10,
               ms: Math.round(average),
@@ -129,7 +140,7 @@ export function createScanner(root, options) {
   }
 
   // Returns false when the photo turned out worse than the live picture.
-  async function take(mine, strict) {
+  async function take(mine, strict, byHand) {
     const picture = camera.grab(SHAPE, PHOTO);
     if (!picture) return false;
     box.classList.add("flash");
@@ -140,7 +151,9 @@ export function createScanner(root, options) {
         const view = await look(copy, options.markers());
         if (Object.keys(view.found).length === 4) result = { picture, view };
       } else {
-        result = await flatten(picture, options.markers(), { height: options.height() });
+        const copy = { ...picture, data: picture.data.slice() };
+        const flat = await flatten(copy, options.markers(), { height: options.height(), papers: options.papers?.() });
+        if (flat || (byHand && options.papers)) result = { picture, flat };
       }
       if (mine !== session) return true;
       if (result) {

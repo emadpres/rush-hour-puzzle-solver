@@ -9,6 +9,7 @@ import { onHistory, clearHistory } from "./history.js";
 import { timeText } from "./player.js";
 import { createMatcher } from "./matcher.js";
 import { createMagicView } from "./magic-view.js";
+import { createDrawingGuide } from "./drawing-guide.js";
 import { load } from "./store.js";
 
 const TITLES = {
@@ -53,11 +54,13 @@ export function createSettingsTab(root, settings, offline) {
       </div>
       <div class="group">
         <h2>My board</h2>
-        <p class="quiet">The camera needs a marker near each corner of the board. Print the <a href="print/test-board.pdf" target="_blank" rel="noopener">test board</a>, or <a href="print/corner-markers.pdf" target="_blank" rel="noopener">corner markers</a> for a board you already have. No printer? <a href="screen-board.html" target="_blank" rel="noopener">Show the board</a> on a laptop or tablet and point the camera at that.</p>
+        <p class="quiet">A sheet of paper and a pen are enough. The app also finds the corners of a board you already have.</p>
+        <button type="button" class="wide" data-part="draw">Make one with paper and a pen</button>
+        <p class="quiet">With a printer, print the <a href="print/test-board.pdf" target="_blank" rel="noopener">test board</a>, or <a href="print/corner-markers.pdf" target="_blank" rel="noopener">corner markers</a> for your own board. You can also <a href="screen-board.html" target="_blank" rel="noopener">show a board</a> on a laptop or tablet.</p>
         <div class="stepper" data-key="cellCm"><span>One square</span></div>
         <div class="stepper" data-key="carHeightCm"><span>Car height</span></div>
         <p class="quiet" data-part="limit"></p>
-        <button type="button" class="wide" data-part="match">Match with camera</button>
+        <button type="button" class="wide" data-part="match">Match printed markers</button>
         <p class="quiet" data-part="matched"></p>
         <div class="more"><button type="button" data-part="printed" hidden>Use the printed board again</button></div>
         <p class="quiet" data-part="speed"></p>
@@ -164,6 +167,11 @@ export function createSettingsTab(root, settings, offline) {
     },
   });
   part("match").addEventListener("click", () => matcher.open());
+  let guide = null;
+  part("draw").addEventListener("click", () => {
+    guide ??= createDrawingGuide();
+    guide.open();
+  });
   let magic = null;
   part("magic").addEventListener("click", () => {
     magic ??= createMagicView();

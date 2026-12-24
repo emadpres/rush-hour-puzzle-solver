@@ -243,6 +243,7 @@ function createTracker(cv, findMarkers) {
     return inside === 0 ? 0 : inside / 25 - (0.12 * stretch) / inside;
   }
 
+  // clone() shares the pixels, and they stay until both are deleted.
   function keep(grey) {
     if (kept.length < MOST_KEPT) kept.push({ grey: grey.clone(), surface, spots: null });
   }

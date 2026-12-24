@@ -14,10 +14,10 @@ export async function loadVision() {
     readFileSync(file("lib/opencv.js"), "utf8"))(
     module, module.exports, createRequire(import.meta.url), ".", "opencv.js");
   const cv = await module.exports;
-  const script = (name, value) =>
-    new Function(`${readFileSync(file(name), "utf8")}; return ${value};`)();
-  const vision = script("vision.js", "createVision")(cv);
-  const tracker = script("tracker.js", "createTracker")(cv, vision.findMarkers);
+  const script = (value, ...names) =>
+    new Function(`${names.map((name) => readFileSync(file(name), "utf8")).join("\n")}; return ${value};`)();
+  const vision = script("createVision", "paper.js", "vision.js")(cv);
+  const tracker = script("createTracker", "tracker.js")(cv, vision.findMarkers);
   return { cv, vision, tracker };
 }
 

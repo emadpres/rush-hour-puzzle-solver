@@ -1,0 +1,126 @@
+// Draws a board the way a person does with a pen: wobbly lines, uneven squares,
+// and corner squares with 1 to 4 dots. For takePhoto({ ground, edge: EDGE }).
+
+import { PIXELS } from "./scene.js";
+
+export const EDGE = 3;
+
+/**
+ * options: {
+ *   pen      width of the lines, in squares
+ *   ink      [r, g, b]
+ *   sloppy   0 is a ruler, 1 is a quick drawing
+ *   paper    "white", "squared" or "lined"
+ *   grid     false for a sheet without the 6 x 6 grid
+ *   corners  "sheet" next to the grid, "loose" on their own papers, or null
+ *   busy     other things lie on the table
+ * }
+ * Returns { ground, grid }: `grid` is where the 4 corners were really drawn,
+ * in squares. Delete `ground` afterwards.
+ */
+export function drawBoard(cv, random, {
+  pen = 0.07, ink = [45, 45, 70], sloppy = 0.5, paper = "white", grid = true, corners = "sheet", busy = false,
+  lines = [70, 65, 60],
+} = {}) {
+  const size = (6 + 2 * EDGE) * PIXELS;
+  const ground = new cv.Mat(size, size, cv.CV_8UC4, new cv.Scalar(150, 112, 80, 255));
+  const px = (v) => (v + EDGE) * PIXELS;
+  const point = ([x, y]) => new cv.Point(Math.round(px(x) * 16), Math.round(px(y) * 16));
+  const about = (by) => (random() + random() + random() - 1.5) * by;
+  const box = (x, y, w, h, c) => cv.rectangle(ground, new cv.Point(Math.round(px(x)), Math.round(px(y))),
+    new cv.Point(Math.round(px(x + w)), Math.round(px(y + h))), new cv.Scalar(...c, 255), -1);
+  const thick = (w) => Math.max(1, Math.round(w * PIXELS));
+  const stroke = (a, b, w, colour) =>
+    cv.line(ground, point(a), point(b), new cv.Scalar(...colour, 255), thick(w), cv.LINE_AA, 4);
+
+  // A line drawn by hand: a little bent, and it shakes.
+  function draw(a, b, w = pen, colour = ink) {
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const side = [-(b[1] - a[1]) / length, (b[0] - a[0]) / length];
+    const bow = about(0.05 * sloppy) * Math.min(1, length / 3);
+    const steps = Math.max(4, Math.round(length * 5));
+    let last = a;
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const off = bow * Math.sin(Math.PI * t) + (i < steps ? about(0.012 * sloppy) : 0);
+      const next = [0, 1].map((k) => a[k] + (b[k] - a[k]) * t + side[k] * off);
+      stroke(last, next, w * (0.9 + random() * 0.2), colour);
+      last = next;
+    }
+  }
+
+  for (let i = 0; i < 260; i++) {
+    const c = about(16);
+    box(random() * 12 - 3, random() * 12 - 3, 1 + random() * 5, 0.02 + random() * 0.04, [150 + c, 112 + c, 80 + c]);
+  }
+  if (busy) {
+    for (let i = 0; i < 16; i++) {
+      box(random() * 12 - 3, random() * 12 - 3, 0.3 + random() * 1.5, 0.3 + random() * 1.5,
+        [random() * 255, random() * 255, random() * 255]);
+    }
+  }
+
+  // The sheet, or a wooden board without dark lines.
+  const sheet = corners === "loose" ? 0.15 : 1.7;
+  box(-sheet, -sheet, 6 + 2 * sheet, 6 + 2 * sheet, grid ? [240, 238, 232] : [214, 190, 150]);
+  const print = [178, 196, 214];
+  if (paper === "squared") {
+    for (let v = -sheet; v < 6 + sheet; v += 0.25) {
+      box(v + 0.06, -sheet, 0.02, 6 + 2 * sheet, print);
+      box(-sheet, v + 0.06, 6 + 2 * sheet, 0.02, print);
+    }
+  } else if (paper === "lined") {
+    for (let v = -sheet; v < 6 + sheet; v += 0.4) box(-sheet, v + 0.1, 6 + 2 * sheet, 0.02, print);
+  }
+
+  const uneven = () => about(0.1 * sloppy);
+  const real = [[0, 0], [6, 0], [6, 6], [0, 6]].map((c) => c.map((v) => v + uneven()));
+  if (grid) {
+    const mix = (a, b, t) => [0, 1].map((k) => a[k] + (b[k] - a[k]) * t);
+    const over = () => (random() < 0.5 * sloppy ? random() * 0.012 : 0); // drawn a bit too far
+    for (let i = 0; i <= 6; i++) {
+      const [t, u] = [0, 6].includes(i) ? [i / 6, i / 6] : [i / 6 + uneven() / 7, i / 6 + uneven() / 7];
+      const [top, bottom] = [mix(real[0], real[1], t), mix(real[3], real[2], u)];
+      draw(mix(top, bottom, -over()), mix(top, bottom, 1 + over()));
+      const [left, right] = [mix(real[0], real[3], t), mix(real[1], real[2], u)];
+      draw(mix(left, right, -over()), mix(left, right, 1 + over()));
+    }
+  } else {
+    // Pale grooves, like on a bought board.
+    for (let i = 0; i <= 6; i++) {
+      stroke([i, 0], [i, 6], 0.03, lines);
+      stroke([0, i], [6, i], 0.03, lines);
+    }
+    real.splice(0, 4, [0, 0], [6, 0], [6, 6], [0, 6]);
+  }
+
+  if (corners) {
+    [[0, 0], [6, 0], [6, 6], [0, 6]].forEach(([x, y], k) => {
+      const [dx, dy] = [x ? 1 : -1, y ? 1 : -1];
+      const loose = corners === "loose";
+      const half = loose ? 0.38 : 0.45;
+      const gap = loose ? 0.35 + random() * 0.3 : 0.22 + about(0.12 * sloppy);
+      const middle = [x + dx * (gap + half), y + dy * (gap + half)];
+      const turn = loose ? about(0.4) : about(0.08 * sloppy);
+      const at = ([u, v]) => [
+        middle[0] + u * Math.cos(turn) - v * Math.sin(turn), middle[1] + u * Math.sin(turn) + v * Math.cos(turn)];
+      const square = (h, wobble) => [[-h, -h], [h, -h], [h, h], [-h, h]]
+        .map((c) => at(c.map((v) => v + about(wobble * sloppy))));
+      if (loose) {
+        const shape = cv.matFromArray(4, 1, cv.CV_32SC2, square(0.55, 0.1).flat().map((v) => Math.round(px(v))));
+        cv.fillConvexPoly(ground, shape, new cv.Scalar(244, 243, 238, 255));
+        shape.delete();
+      }
+      const c = square(half, 0.12);
+      for (let i = 0; i < 4; i++) draw(c[i], c[(i + 1) % 4]);
+      const d = half * 0.4;
+      const dots = [[[0, 0]], [[-d, 0], [d, 0]], [[-d, d * 0.8], [d, d * 0.8], [0, -d]],
+        [[-d, -d], [d, -d], [d, d], [-d, d]]][k];
+      for (const dot of dots) {
+        cv.circle(ground, point(at(dot.map((v) => v + about(0.05 * sloppy)))),
+          Math.round((0.06 + random() * 0.025) * PIXELS * 16), new cv.Scalar(...ink, 255), -1, cv.LINE_AA, 4);
+      }
+    });
+  }
+  return { ground, grid: real };
+}

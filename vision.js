@@ -5,6 +5,7 @@
 // Pictures are { data, width, height } with 4 bytes per pixel, like ImageData.
 // `markers` says where the markers are on the board, see geometry.js.
 
+/* global createPaper */
 /* exported createVision */
 function createVision(cv) {
   const dictionary = cv.getPredefinedDictionary(cv.DICT_4X4_50);
@@ -142,7 +143,7 @@ function createVision(cv) {
   /**
    * How crisp the markers are. Their edges go from black to white, so the
    * strongest edge compared with that contrast says how blurred the picture
-   * is, whatever the light: about 1 is crisp, below 0.6 is blurred.
+   * is, whatever the light: about 1 is crisp, below 0.45 is blurred.
    */
   function crispness(use, grey, found) {
     const values = Object.values(found).map((corners) => {
@@ -154,7 +155,9 @@ function createVision(cv) {
       const bottom = Math.min(grey.rows - 2, Math.ceil(Math.max(...ys)) + 2);
       if (right - x < 8 || bottom - y < 8) return 0;
       const part = use(grey.roi(new cv.Rect(x, y, right - x, bottom - y)));
-      const copy = use(part.clone());
+      // Not clone(): in OpenCV 5 that's the same picture again, not a copy.
+      const copy = use(new cv.Mat());
+      part.copyTo(copy);
       const d = copy.data;
       const w = copy.cols;
       const steps = [];
@@ -175,20 +178,64 @@ function createVision(cv) {
     return values.length ? values.reduce((a, b) => a + b) / values.length : 0;
   }
 
+  const CORNERS = [[0, 0], [6, 0], [6, 6], [0, 6]];
+  const paper = createPaper(cv, { multiply, invert, project });
+
+  /**
+   * A board without printed markers: hand-drawn, or with four papers around
+   * it. The result is like locate(), plus what paper.js found.
+   */
+  function locateDrawn(use, grey, picture, options) {
+    const drawn = paper.find(use, grey, options);
+    if (!drawn.surface) return { drawn, place: null };
+    const corners = CORNERS.map((c) => project(drawn.surface, c));
+    return { drawn, corners, place: locate(use, { grid: corners }, { grid: CORNERS }, picture) };
+  }
+
+  /** Squares around the four corners, to judge how crisp a drawn board is. */
+  function patches(corners) {
+    const cell = Math.hypot(corners[1][0] - corners[0][0], corners[1][1] - corners[0][1]) / 6;
+    const r = cell * 0.35;
+    return Object.fromEntries(corners.map(([x, y], i) =>
+      [i, [[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r]]]));
+  }
+
   return {
     /** For tracker.js: markers in a grey picture, id -> 4 corners in pixels. */
     findMarkers: (use, grey, markers) => findMarkers(use, grey, exact, markers),
 
     /**
      * A quick look at a small live picture:
-     * { found, grid, angle, crisp }  positions are parts of the picture, 0 to 1
-     * `grid` and `angle` are null with fewer than 2 markers.
+     * { found, grid, angle, crisp, drawn }  positions are parts of the
+     * picture, 0 to 1. `grid` and `angle` are null with fewer than 2 markers.
+     *
+     * Without printed markers it looks for a drawn board, unless `papers` is
+     * undefined. `papers` is null, or what is known about the papers, see
+     * paper.js. `drawn` is then true, and `found` has the 4 grid corners, or
+     * the few papers that were seen.
      */
-    look(picture, markers) {
+    look(picture, markers, papers) {
       return tidily((use) => {
         const { grey } = greyOf(use, picture);
         const found = findMarkers(use, grey, quick, markers);
         const part = ([x, y]) => [x / picture.width, y / picture.height];
+        if (papers !== undefined && Object.keys(found).length < 2) {
+          const { drawn, corners, place } = locateDrawn(use, grey, picture, { papers });
+          if (place) {
+            return {
+              found: Object.fromEntries(corners.map((c, i) => [i, [part(c)]])),
+              grid: corners.map(part), angle: Math.round(place.angle * 10) / 10, drawn: true,
+              crisp: Math.round(crispness(use, grey, drawn.dice
+                ? Object.fromEntries(drawn.dice.map((c, i) => [i, c])) : patches(corners)) * 100) / 100,
+            };
+          }
+          if (drawn.seen.length) {
+            return {
+              found: Object.fromEntries(drawn.seen.map((c, i) => [`paper ${i}`, c.map(part)])),
+              grid: null, angle: null, crisp: 0, drawn: true,
+            };
+          }
+        }
         const place = Object.keys(found).length >= 2
           ? locate(use, found, markers, picture) : null;
         return {
@@ -196,21 +243,41 @@ function createVision(cv) {
           grid: place && [[0, 0], [6, 0], [6, 6], [0, 6]].map((c) => part(project(place.surface, c))),
           angle: place && Math.round(place.angle * 10) / 10,
           crisp: Math.round(crispness(use, grey, found) * 100) / 100,
+          drawn: false,
         };
       });
     },
 
     /**
      * Turns the final photo into a square picture seen from straight above, at
-     * the height of the car roofs. Returns null if fewer than 3 markers show.
+     * the height of the car roofs. Returns null if it can't find the board.
      * `height` is the car height in squares, `size` the result in pixels.
+     *
+     * `grid` says where the 4 corners are, in parts of the picture, instead of
+     * looking for them. `papers` is as in look(). A drawn board is taken at
+     * the height of the paper, so its lines fit.
+     *
+     * The result also has `grid`, `sure` (false when the corners are only a
+     * guess) and `dice` (the 4 papers, or null), in parts of the picture.
      */
-    flatten(picture, markers, { height = 0, size = 600 } = {}) {
+    flatten(picture, markers, { height = 0, size = 600, papers, grid = null } = {}) {
       return tidily((use) => {
         const { colour, grey } = greyOf(use, picture);
-        const found = findMarkers(use, grey, exact, markers);
-        if (Object.keys(found).length < 3) return null;
-        const place = locate(use, found, markers, picture);
+        const part = ([x, y]) => [x / picture.width, y / picture.height];
+        let place = null;
+        let sure = true;
+        let dice = null;
+        const found = grid ? {} : findMarkers(use, grey, exact, markers);
+        if (Object.keys(found).length >= 3) {
+          place = locate(use, found, markers, picture);
+        } else if (grid || papers !== undefined) {
+          height = 0;
+          const seen = locateDrawn(use, grey, picture, { papers, cell: 48 });
+          dice = seen.drawn.dice;
+          sure = Boolean(grid) || seen.drawn.sure;
+          place = grid ? locate(use, { grid: grid.map(([x, y]) => [x * picture.width, y * picture.height]) },
+            { grid: CORNERS }, picture) : seen.place;
+        }
         if (!place) return null;
         // From result pixels to board squares to photo pixels.
         const scale = 6 / size;
@@ -222,6 +289,8 @@ function createVision(cv) {
         return {
           data: new Uint8ClampedArray(flat.data), width: size, height: size,
           angle: Math.round(place.angle * 10) / 10,
+          grid: CORNERS.map((c) => part(project(place.surface, c))),
+          sure, dice: dice && dice.map((corners) => corners.map(part)),
         };
       });
     },

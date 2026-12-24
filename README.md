@@ -31,11 +31,16 @@ On a free GitHub plan the repository has to be public.
 
 ## The camera
 
-It works only on `https://` or on localhost. Print `print/test-board.pdf` at
-100%, or put the markers from `print/corner-markers.pdf` on another board and
-use "Match with camera" in Settings. No picture ever leaves the phone.
+It works only on `https://` or on localhost. No picture ever leaves the phone.
 
-No printer? Open `screen-board.html` on a laptop or tablet and point the phone
+A sheet of paper and a pen are enough: draw a grid of 6 x 6 squares, and the app
+finds it. For other boards, put a paper near each corner with a square and 1, 2,
+3 or 4 dots in it. The app shows how, under "No board? Draw one". For any other
+board, tap "Take it now" and drag four dots onto the corners.
+
+With a printer, print `print/test-board.pdf` at 100%, or put the markers from
+`print/corner-markers.pdf` on another board and use "Match printed markers" in
+Settings. Or open `screen-board.html` on a laptop or tablet and point the phone
 at that.
 
 ## The magic window (early test)
@@ -71,7 +76,10 @@ would stay on the old version.
 | `vision.js`, `vision-worker.js`, `vision-client.js` | Find the board with OpenCV, in a Web Worker |
 | `tracker.js`, `gravity.js` | Follow a board, or any table, from picture to picture |
 | `magic-view.js`, `scene3d.js`, `lines.js` | The magic window: 3D cars, and what they say |
-| `matcher.js`, `geometry.js` | "Match with camera" for other boards |
+| `paper.js` | Find a board drawn with a pen, or four papers with dots around a board |
+| `corner-editor.js` | Four dots to drag onto the corners of the grid in a photo |
+| `drawing-guide.js` | Shows how to draw a board |
+| `matcher.js`, `geometry.js` | "Match printed markers" for other boards |
 | `lib/opencv.js` | OpenCV.js 5.0.0, from `@techstark/opencv-js` 5.0.0-release.1 |
 | `offline.js`, `sw.js`, `version.json` | Offline copy, status and "Reload everything" |
 | `store.js`, `history.js` | Remember the board, settings and finished puzzles on the phone |

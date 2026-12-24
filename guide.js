@@ -9,7 +9,7 @@ export function angleLimit(height) {
 
 export const ADVICE = {
   search: "Point the camera at the board.",
-  partial: "Show all four corner markers.",
+  partial: "Show all four corners of the board.",
   closer: "Come a little closer.",
   higher: "Hold the phone higher, above the board.",
   steady: "Hold still.",
@@ -17,14 +17,14 @@ export const ADVICE = {
 };
 
 const HOLD = 500; // milliseconds a view must stay good before the photo
-const CRISP = 0.6; // see crispness in vision.js
+const CRISP = 0.45; // see crispness in vision.js; lower is clearly blurred
 const SMALLEST = 0.42; // side of the grid, as part of the picture's width
 const MOVED = 0.03; // of the grid's side, between two looks
 
 /**
  * options: {
  *   limit    smallest angle, see angleLimit
- *   strict   all 4 markers needed, angle ignored: for "Match with camera"
+ *   strict   all 4 markers needed, angle ignored: for "Match printed markers"
  * }
  * update(view, now) takes what vision.look returned, plus `shape`, the
  * picture's height divided by its width. It returns { code, good, capture }:

@@ -1,7 +1,7 @@
 // Runs OpenCV away from the screen's thread. A classic worker: see vision.js.
 //
 // in:  { job, type: "start" }
-//      { job, type: "look", picture, markers }
+//      { job, type: "look", picture, markers, papers }
 //      { job, type: "flatten", picture, markers, options }
 //      { job, type: "follow", picture, options }   see tracker.js
 //      { job, type: "forget" }
@@ -13,7 +13,7 @@ let tracker = null;
 
 async function start() {
   if (vision) return true;
-  importScripts("lib/opencv.js", "vision.js", "tracker.js");
+  importScripts("lib/opencv.js", "paper.js", "vision.js", "tracker.js");
   let cv = self.cv;
   if (cv instanceof Promise) cv = await cv;
   else if (!cv.Mat) await new Promise((resolve) => { cv.onRuntimeInitialized = resolve; });
@@ -24,7 +24,7 @@ async function start() {
 
 const JOBS = {
   start,
-  look: ({ picture, markers }) => vision.look(picture, markers),
+  look: ({ picture, markers, papers }) => vision.look(picture, markers, papers),
   flatten: ({ picture, markers, options }) => vision.flatten(picture, markers, options),
   follow({ picture, options }) {
     const started = performance.now();
