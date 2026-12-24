@@ -35,6 +35,15 @@ It works only on `https://` or on localhost. Print `print/test-board.pdf` at
 100%, or put the markers from `print/corner-markers.pdf` on another board and
 use "Match with camera" in Settings. No picture ever leaves the phone.
 
+No printer? Open `screen-board.html` on a laptop or tablet and point the phone
+at that.
+
+## The magic window (early test)
+
+In Settings, under "Magic window". "Speed check" plays a short film and measures
+how fast the phone follows a board. "On my table" puts a 3D puzzle on any table
+that has something with a pattern on it. "Copy results" gives the numbers.
+
 ## Publish a change
 
 ```
@@ -60,6 +69,8 @@ would stay on the old version.
 | `worker-client.js`, `puzzle-worker.js` | Run the solver and generator in Web Workers |
 | `scanner.js`, `camera.js`, `guide.js` | Live camera view, advice and automatic photo |
 | `vision.js`, `vision-worker.js`, `vision-client.js` | Find the board with OpenCV, in a Web Worker |
+| `tracker.js`, `gravity.js` | Follow a board, or any table, from picture to picture |
+| `magic-view.js`, `scene3d.js`, `lines.js` | The magic window: 3D cars, and what they say |
 | `matcher.js`, `geometry.js` | "Match with camera" for other boards |
 | `lib/opencv.js` | OpenCV.js 5.0.0, from `@techstark/opencv-js` 5.0.0-release.1 |
 | `offline.js`, `sw.js`, `version.json` | Offline copy, status and "Reload everything" |

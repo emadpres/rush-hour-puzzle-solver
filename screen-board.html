@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Board on a screen</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: #e9e6df; color: #14213a; font: 600 16px/1.4 system-ui, sans-serif; }
+svg { flex: 1; min-height: 0; width: 100%; padding: 1vmin; box-sizing: border-box; }
+footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 18px; padding: 8px 16px 14px; }
+button { font: inherit; padding: 9px 16px; border: 0; border-radius: 10px; background: #1c5bd0; color: #fff; cursor: pointer; }
+</style>
+</head>
+<body>
+<svg viewBox="-1.05 -1.05 8.1 8.1" role="img" aria-label="Puzzle board with four corner markers"></svg>
+<footer>
+  <span>Point the phone's camera at this screen. Set the car height to 0 in Settings, and turn the brightness up.</span>
+  <button type="button" id="other">Another puzzle</button>
+  <button type="button" id="empty">Cars on or off</button>
+</footer>
+<script type="module">
+import { PRINTED_MARKERS } from "./geometry.js";
+import { STARTERS } from "./starters.js";
+import { parseGrid } from "./grid.js";
+import { colourOf } from "./palette.js";
+
+// The black and white squares inside markers 0 to 3 of DICT_4X4_50.
+const BITS = ["1011010100110010", "0000111110011010", "0011001100101101", "1001100101000110"];
+const EXAMPLE = ["AA...B", "C..D.B", "CRRD.B", "C..D..", "E...FF", "E.GGG."];
+const puzzles = [EXAMPLE, ...Object.values(STARTERS).flat().map((puzzle) => puzzle.grid)];
+let shown = 0;
+let cars = true;
+
+const rect = (x, y, w, h, fill, more = "") =>
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" ${more}/>`;
+
+function draw() {
+  const markers = Object.entries(PRINTED_MARKERS).map(([id, [[x, y], [right]]]) => {
+    const cell = (right - x) / 6;
+    return rect(x - 0.125, y - 0.125, right - x + 0.25, right - x + 0.25, "#fff") +
+      rect(x, y, right - x, right - x, "#000") +
+      [...BITS[id]].map((bit, i) => (bit === "1"
+        ? rect(x + cell * (1 + (i % 4)) - 0.001, y + cell * (1 + Math.floor(i / 4)) - 0.001, cell + 0.002, cell + 0.002, "#fff")
+        : "")).join("");
+  }).join("");
+  const lines = [0, 1, 2, 3, 4, 5, 6].map((i) =>
+    `<path d="M${i} 0V6M0 ${i}H6" stroke="#b9b4aa" stroke-width=".015"/>`).join("");
+  const blocks = cars ? parseGrid(puzzles[shown]).cars.map((car) => rect(
+    car.col + 0.08, car.row + 0.08, (car.horizontal ? car.len : 1) - 0.16,
+    (car.horizontal ? 1 : car.len) - 0.16, colourOf(car.id), 'rx=".12"')).join("") : "";
+  document.querySelector("svg").innerHTML =
+    rect(-1, -1, 8, 8, "#f7f3ea") + lines + blocks + markers +
+    '<path d="M6.25 2.3l.2.2-.2.2M6.45 2.3l.2.2-.2.2" fill="none" stroke="#8d887e" stroke-width=".05"/>';
+}
+document.getElementById("other").addEventListener("click", () => {
+  shown = (shown + 1) % puzzles.length;
+  cars = true;
+  draw();
+});
+document.getElementById("empty").addEventListener("click", () => {
+  cars = !cars;
+  draw();
+});
+draw();
+</script>
+</body>
+</html>

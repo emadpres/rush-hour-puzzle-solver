@@ -1,0 +1,145 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parseGrid } from "../grid.js";
+import { PRINTED_MARKERS } from "../geometry.js";
+import { project } from "../scene3d.js";
+import { loadVision, takePhoto, PIXELS } from "./scene.js";
+import { SAMPLE, randomNumbers } from "./boards.js";
+
+const { cv, tracker } = await loadVision();
+const cars = parseGrid(SAMPLE).cars;
+const WIDTH = 432;
+const TALL = 540;
+const CORNERS = [[0, 0], [6, 0], [6, 6], [0, 6]];
+
+// Hand-held: slow movement with a little shaking.
+const held = (t) => ({
+  width: WIDTH, tall: TALL,
+  angle: 62 + 8 * Math.sin(t * 1.1) + 0.3 * Math.sin(t * 11),
+  around: 14 * Math.sin(t * 0.8) + 0.3 * Math.sin(t * 13),
+  away: 17 + 1.5 * Math.sin(t * 0.7), spin: 5 * Math.sin(t * 0.9),
+});
+
+function spoil(photo, random, hands = []) {
+  const { data } = photo;
+  for (let i = 0; i < data.length; i++) if (i % 4 !== 3) data[i] += (random() - 0.5) * 14;
+  for (const corner of hands) {
+    const [cx, cy] = photo.see([...corner, 0]);
+    for (let y = Math.max(0, Math.round(cy - 45)); y < Math.min(TALL, cy + 45); y++) {
+      for (let x = Math.max(0, Math.round(cx - 45)); x < Math.min(WIDTH, cx + 45); x++) {
+        const i = (y * WIDTH + x) * 4;
+        [data[i], data[i + 1], data[i + 2]] = [205, 150, 120];
+      }
+    }
+  }
+  return photo;
+}
+
+const inPicture = (view, point) => {
+  const [u, v] = project(view, point);
+  return [u * WIDTH, v * TALL];
+};
+const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+// A table with printed paper on it, `edge` squares wider than the grid.
+function paperTable(random) {
+  const edge = 4;
+  const size = (6 + 2 * edge) * PIXELS;
+  const ground = new cv.Mat(size, size, cv.CV_8UC4, new cv.Scalar(160, 120, 85, 255));
+  const box = (x, y, w, h, c) => cv.rectangle(ground,
+    new cv.Point(Math.round(x), Math.round(y)), new cv.Point(Math.round(x + w), Math.round(y + h)),
+    new cv.Scalar(...c, 255), -1);
+  const start = 2.2 * PIXELS;
+  box(start, start, 520, 640, [240, 238, 230]);
+  for (let line = 0; line < 60; line++) {
+    for (let word = 0; word < 18; word++) {
+      if (random() < 0.75) box(start + 30 + word * 26, start + 60 + line * 9, 6 + random() * 17, 3, [60, 60, 70]);
+    }
+  }
+  return { ground, edge };
+}
+
+test("stays on the board, also when hands cover two corners", () => {
+  tracker.forget();
+  const random = randomNumbers(4);
+  for (let i = 0; i < 120; i++) {
+    const hands = i > 40 && i < 90 ? [[6.5, 6.5], [-0.5, 6.5]] : [];
+    const photo = spoil(takePhoto(cv, { cars, ...held(i / 30) }), random, hands);
+    const { view, kind } = tracker.step(photo, { markers: PRINTED_MARKERS });
+    assert.equal(kind, "markers", `picture ${i}`);
+    for (const corner of CORNERS) {
+      const off = far(inPicture(view, [...corner, 0]), photo.see([...corner, 0]));
+      assert.ok(off < 4, `picture ${i}: ${off.toFixed(1)} pixels off`);
+    }
+  }
+});
+
+test("things stand up from the board, not down into it", () => {
+  tracker.forget();
+  const photo = takePhoto(cv, { cars, ...held(0), angle: 60 });
+  const { view } = tracker.step(photo, { markers: PRINTED_MARKERS });
+  for (const corner of CORNERS) {
+    assert.ok(far(inPicture(view, [...corner, 1]), photo.see([...corner, 1])) < 4);
+  }
+});
+
+test("puts the board on a table without markers and stays there", () => {
+  tracker.forget();
+  const random = randomNumbers(8);
+  const table = paperTable(random);
+  let placed = null;
+  for (let i = 0; i < 150; i++) {
+    const photo = spoil(takePhoto(cv, { ...table, ...held(i / 30) }), random);
+    const { view, kind } = tracker.step(photo, { markers: PRINTED_MARKERS, up: i === 2 ? photo.up : null });
+    if (i < 2) {
+      assert.equal(view, null);
+      continue;
+    }
+    assert.equal(kind, "table", `picture ${i}`);
+    if (i === 2) {
+      // Upright, in the middle, not mirrored, and standing up.
+      const [a, b, , d] = CORNERS.map((c) => inPicture(view, [...c, 0]));
+      const [middle, above] = [[3, 3, 0], [3, 3, 1]].map((p) => inPicture(view, p));
+      assert.ok(a[0] < b[0] && a[1] < d[1], "the first corner is top left");
+      assert.ok(far(middle, [WIDTH / 2, TALL / 2]) < 2, "in the middle");
+      assert.ok(above[1] < middle[1], "height goes up in the picture");
+      // Remember which real spots the corners were put on.
+      placed = CORNERS.map((c) => spotAt(photo, inPicture(view, [...c, 0])));
+    }
+    CORNERS.forEach((corner, k) => {
+      const off = far(inPicture(view, [...corner, 0]), photo.see([...placed[k], 0]));
+      assert.ok(off < 8, `picture ${i}: ${off.toFixed(1)} pixels off`);
+    });
+  }
+  table.ground.delete();
+});
+
+// The spot on the table that is seen at a pixel, by Newton's method.
+function spotAt(photo, [u, v]) {
+  let [x, y] = [3, 3];
+  for (let i = 0; i < 40; i++) {
+    const [f, fx, fy] = [[x, y, 0], [x + 0.01, y, 0], [x, y + 0.01, 0]].map(photo.see);
+    const [a, b, c, d] = [fx[0] - f[0], fy[0] - f[0], fx[1] - f[1], fy[1] - f[1]].map((n) => n / 0.01);
+    const det = a * d - b * c;
+    x += (d * (u - f[0]) - b * (v - f[1])) / det;
+    y += (a * (v - f[1]) - c * (u - f[0])) / det;
+  }
+  return [x, y];
+}
+
+test("says so when there is nothing to hold on to", () => {
+  tracker.forget();
+  const ground = new cv.Mat(840, 840, cv.CV_8UC4, new cv.Scalar(200, 200, 200, 255));
+  const photo = takePhoto(cv, { ground, edge: 4, ...held(0) });
+  const { view, kind } = tracker.step(photo, { markers: null, up: photo.up });
+  assert.deepEqual([view, kind], [null, null]);
+  ground.delete();
+});
+
+test("lets go when the picture jumps to something else", () => {
+  tracker.forget();
+  tracker.step(takePhoto(cv, { cars, ...held(0) }), { markers: PRINTED_MARKERS });
+  const nothing = takePhoto(cv, { hide: [0, 1, 2, 3], ...held(0), away: 60 });
+  tracker.step(nothing, { markers: PRINTED_MARKERS });
+  assert.equal(tracker.step(nothing, { markers: PRINTED_MARKERS }).view, null);
+});

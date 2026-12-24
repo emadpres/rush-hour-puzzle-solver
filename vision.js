@@ -176,6 +176,9 @@ function createVision(cv) {
   }
 
   return {
+    /** For tracker.js: markers in a grey picture, id -> 4 corners in pixels. */
+    findMarkers: (use, grey, markers) => findMarkers(use, grey, exact, markers),
+
     /**
      * A quick look at a small live picture:
      * { found, grid, angle, crisp }  positions are parts of the picture, 0 to 1

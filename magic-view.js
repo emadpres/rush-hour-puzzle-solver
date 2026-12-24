@@ -1,0 +1,481 @@
+// The magic window, early test. Two things to try, both without a real board:
+//
+//   "Speed check"  plays a short film instead of the camera, to measure how
+//                  fast this phone follows a board
+//   "On my table"  puts a 3D puzzle on any table with something on it
+
+import { openCamera, CameraProblem } from "./camera.js";
+import { startVision, follow, forget } from "./vision-client.js";
+import { createScene, project, BOARD_HEIGHT } from "./scene3d.js";
+import { createGravity } from "./gravity.js";
+import { PRINTED_MARKERS } from "./geometry.js";
+import { parseGrid, applyMove } from "./grid.js";
+import { solve } from "./solver.js";
+import { directionOf } from "./game.js";
+import { lineFor, LAST_LINE } from "./lines.js";
+import { load, save } from "./store.js";
+
+const PUZZLE = parseGrid(["AA...B", "C..D.B", "CRRD.B", "C..D..", "E...FF", "E.GGG."]).cars;
+const FILM_SHAPE = 1.25; // height divided by width
+const TABLE_SHAPE = 1.55; // taller, to show more of the table
+const WIDTHS = [432, 324]; // of the picture that is followed, in pixels
+const GOOD = 20; // pictures a second
+
+const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+const middleOf = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] ?? 0;
+
+// ------------------------------------------------------------- what is shown
+
+/** The film: the real cars move, ghosts show how. Times are in the film. */
+function filmScene(time) {
+  const ghosts = [
+    { from: 0.5, to: 3.5, move: { id: "A", delta: 1 }, text: "I'm in the way! Slide me right." },
+    { from: 4.3, to: 7.3, move: { id: "C", delta: -1 }, text: "My turn! Push me up." },
+  ];
+  const now = ghosts.find(({ from, to }) => time > from && time < to);
+  if (!now) return { cars: [], line: null };
+  const car = PUZZLE.find((c) => c.id === now.move.id);
+  const shown = ease((time - now.from) / 0.35) * (1 - ease((time - now.to + 0.35) / 0.35));
+  const loop = Math.max(0, time - now.from - 0.4) % 1.4 / 1.4;
+  const way = ease(loop / 0.6) * now.move.delta;
+  const ghost = {
+    ...car, eyes: true, lift: 0.15 + 0.35 * shown + 0.04 * Math.sin(time * 6),
+    alpha: 0.88 * shown * (1 - ease((loop - 0.85) / 0.15) * 0.8), glow: 0.4,
+    ...(car.horizontal ? { col: car.col + way } : { row: car.row + way }),
+  };
+  return { cars: [ghost], line: { car: ghost, text: now.text, shown } };
+}
+
+/** A whole puzzle that pops up on the table and solves itself, over and over. */
+function tableScene() {
+  const moves = solve(PUZZLE).moves;
+  const layouts = moves.reduce((list, move) => [...list, applyMove(list.at(-1), move)], [PUZZLE]);
+  const [POP, DROP, TALK, SLIDE, REST] = [0.7, 1.4, 1.5, 0.7, 0.35];
+  const TURN = TALK + SLIDE + REST;
+  const start = POP + DROP + 0.4;
+  const end = start + moves.length * TURN;
+  const total = end + 3.4;
+
+  return (seconds) => {
+    const time = seconds % total;
+    if (seconds < POP + DROP || time < start) {
+      // The board only pops up the first time.
+      const board = seconds < total ? ease(time / POP) : 1;
+      const cars = time < POP ? [] : PUZZLE.map((car, i) => {
+        const t = Math.min(1, Math.max(0, (time - POP - i * 0.1) / 0.5));
+        const bounce = t < 1 ? (1 - t) * (1 - t) * 4 : 0;
+        return { ...car, lift: bounce, alpha: Math.min(1, t * 3) };
+      }).filter((car) => car.alpha > 0);
+      return { board: board === 0 ? null : board, cars, line: null };
+    }
+
+    const turn = Math.min(moves.length - 1, Math.floor((time - start) / TURN));
+    const move = moves[turn];
+    const inTurn = time - start - turn * TURN;
+    const last = turn === moves.length - 1;
+    const way = ease((inTurn - TALK) / SLIDE) * move.delta;
+    const gone = time > end - REST ? time - (end - REST) : 0;
+    const out = last ? gone * gone * 1.6 + gone * 1.2 : 0;
+    const talking = ease(inTurn / 0.25) * (1 - ease((inTurn - TALK) / 0.3));
+
+    const cars = layouts[turn].flatMap((car) => {
+      if (car.id !== move.id) return [car];
+      const at = (car.horizontal ? car.col : car.row) + way + out;
+      const hop = inTurn < TALK ? Math.abs(Math.sin(inTurn * 7)) * 0.12 * talking : 0;
+      // Off the edge of the board, down onto the table.
+      const drop = car.horizontal && at > 4.75
+        ? BOARD_HEIGHT * (1 - ease((at - 4.75) / 0.85)) : undefined;
+      const alpha = 1 - ease((gone - 2.2) / 0.8);
+      return alpha <= 0 ? [] : [{
+        ...car, eyes: true, lift: hop, glow: 0.35 * talking, alpha, drop,
+        ...(car.horizontal ? { col: at } : { row: at }),
+      }];
+    });
+    const talker = cars.find((car) => car.id === move.id);
+    const bye = last && gone > 0;
+    return {
+      board: 1, cars,
+      line: talker && (bye || talking > 0) ? {
+        car: talker,
+        text: bye ? LAST_LINE : lineFor(turn, directionOf(talker, move.delta)),
+        shown: bye ? ease(gone / 0.2) * (1 - ease((gone - 1.8) / 0.4)) : talking,
+      } : null,
+    };
+  };
+}
+
+// ------------------------------------------------------------------ the view
+
+export function createMagicView() {
+  const dialog = document.createElement("dialog");
+  dialog.className = "match magic";
+  dialog.setAttribute("aria-label", "Magic window, early test");
+  dialog.innerHTML = `
+    <div class="view">
+      <div class="camera" style="--shape:${FILM_SHAPE}">
+        <video playsinline muted></video>
+        <canvas></canvas>
+        <p class="bubble" hidden></p>
+      </div>
+    </div>
+    <div class="sheet">
+      <p class="say" role="status"></p>
+      <p class="note"></p>
+      <div class="actions"></div>
+    </div>`;
+  document.body.append(dialog);
+  const video = dialog.querySelector("video");
+  const canvas = dialog.querySelector("canvas");
+  const bubble = dialog.querySelector(".bubble");
+  const say = dialog.querySelector(".say");
+  const note = dialog.querySelector(".note");
+  const actions = dialog.querySelector(".actions");
+  const gravity = createGravity();
+
+  let scene = null;
+  let session = 0; // changes on every start and stop
+  let source = null; // { grab, close }
+  let filmUrl = null;
+  let results = load("magicResults", {});
+  let place = null; // set by the tap that puts the puzzle on the table
+
+  function show(text, small, buttons) {
+    say.textContent = text;
+    note.textContent = small;
+    const html = buttons.map(([action, label, main]) =>
+      `<button type="button" data-do="${action}" class="${main ? "main" : ""}">${label}</button>`).join("");
+    if (actions.dataset.html !== html) {
+      actions.innerHTML = html;
+      actions.dataset.html = html;
+    }
+  }
+
+  function menu() {
+    const lines = Object.values(results).map((r) => r.short);
+    dialog.classList.remove("on");
+    show("What would you like to try?",
+      lines.length ? lines.join(" ") : "Both work without a real board.",
+      [["film", "Speed check"], ["table", "On my table", true],
+        ...(lines.length ? [["copy", "Copy results"]] : []), ["close", "Close"]]);
+  }
+
+  // ------------------------------------------------- following and drawing
+
+  /**
+   * Runs until the session changes. Two pictures may be on their way at once:
+   * one being followed in the worker, one being prepared here.
+   *
+   * how: { shape, width, markers(), scene(), onPicture(answer, stats, placed), up() }
+   */
+  function run(mine, how) {
+    dialog.querySelector(".camera").style.setProperty("--shape", how.shape);
+    const stats = { times: [], pictures: 0, began: 0, lost: 0, grab: [], points: [], width: how.width };
+    let onTheWay = 0;
+    let latest = null;
+
+    const next = () => {
+      if (mine !== session) return;
+      if (onTheWay < 2 && video.videoWidth) {
+        const started = performance.now();
+        const picture = source.grab(how.shape, stats.width);
+        if (picture) {
+          const kept = scene.keep(video, how.shape);
+          stats.grab.push(performance.now() - started);
+          onTheWay++;
+          const up = how.up?.() ?? null;
+          follow(picture, { markers: how.markers(), up }).then((answer) => {
+            onTheWay--;
+            if (mine !== session) return;
+            const now = performance.now();
+            stats.began ||= now;
+            stats.pictures++;
+            stats.times.push(answer.ms);
+            stats.points.push(answer.points);
+            if (latest?.view && !answer.view) stats.lost++;
+            latest = { ...answer, kept };
+            how.onPicture(answer, stats, up !== null);
+            stats.perSecond = stats.pictures > 1
+              ? ((stats.pictures - 1) * 1000) / (now - stats.began) : 0;
+          }, () => { onTheWay--; });
+        }
+      }
+      wait();
+    };
+    // Only new camera pictures are worth looking at.
+    const wait = () => (video.requestVideoFrameCallback
+      ? video.requestVideoFrameCallback(next) : requestAnimationFrame(next));
+
+    const paint = () => {
+      if (mine !== session) return;
+      if (latest) {
+        const things = latest.view ? how.scene() : { cars: [], line: null };
+        scene.draw(latest.kept, latest.view, things);
+        talk(latest.view, things.line, things.board ? BOARD_HEIGHT : 0);
+      }
+      requestAnimationFrame(paint);
+    };
+    next();
+    paint();
+    return stats;
+  }
+
+  function talk(view, line, floor) {
+    bubble.hidden = !line || line.shown <= 0.02;
+    if (bubble.hidden) return;
+    if (bubble.textContent !== line.text) bubble.textContent = line.text;
+    const { car } = line;
+    const x = car.col + (car.horizontal ? car.len - 0.5 : 0.5);
+    const y = car.row + (car.horizontal ? 0.5 : 0.4);
+    const [u, v] = project(view, [x, y, floor + (car.lift ?? 0) + 0.95]);
+    const [w, h] = [canvas.clientWidth, canvas.clientHeight];
+    const half = bubble.offsetWidth / 2;
+    const left = Math.max(half + 8, Math.min(w - half - 8, u * w));
+    const top = Math.max(bubble.offsetHeight + 16, Math.min(h - 8, v * h));
+    bubble.style.transform = `translate(${left}px, ${top}px) translate(-50%, calc(-100% - 10px))`;
+    bubble.style.setProperty("--tip", `${Math.max(-half + 18, Math.min(half - 18, u * w - left))}px`);
+    bubble.style.opacity = line.shown;
+  }
+
+  function keepResult(name, stats, seconds) {
+    const perSecond = Math.round(stats.perSecond * 10) / 10;
+    const title = name === "film" ? "Speed check" : "On my table";
+    results = {
+      ...results,
+      [name]: {
+        short: `${title}: ${perSecond} pictures a second.`,
+        long: `${title}: ${perSecond} pictures/s, ${middleOf(stats.times).toFixed(0)} ms to follow, ` +
+          `${middleOf(stats.grab).toFixed(0)} ms to grab, width ${stats.width}, ` +
+          `${middleOf(stats.points)} points, lost ${stats.lost} times in ${Math.round(seconds)} s`,
+        perSecond,
+      },
+    };
+    save("magicResults", results);
+    return perSecond;
+  }
+
+  async function prepare(mine) {
+    show("Getting ready…", "", [["back", "Back"]]);
+    dialog.classList.add("on");
+    try {
+      scene ??= createScene(canvas);
+    } catch {
+      if (mine === session) fail("This phone can't draw in 3D here.");
+      return false;
+    }
+    try {
+      await startVision();
+      await forget();
+    } catch {
+      if (mine === session) {
+        fail("The camera part of the app isn't on this phone yet. Go online, then tap Reload everything in Settings.");
+      }
+      return false;
+    }
+    return mine === session;
+  }
+
+  function fail(text) {
+    stop();
+    dialog.classList.remove("on");
+    show(text, "", [["back", "Back", true]]);
+  }
+
+  function stop() {
+    session++;
+    source?.close();
+    source = null;
+    place = null;
+    gravity.stop();
+    video.pause();
+    bubble.hidden = true;
+  }
+
+  // ------------------------------------------------------------ speed check
+
+  async function film(width = WIDTHS[0]) {
+    stop();
+    const mine = ++session;
+    if (!(await prepare(mine))) return;
+    try {
+      filmUrl ??= URL.createObjectURL(await (await fetch("film/board.mp4")).blob());
+      video.srcObject = null;
+      video.src = filmUrl;
+      video.loop = false;
+      await video.play();
+    } catch {
+      if (mine === session) fail("The film can't be played on this phone.");
+      return;
+    }
+    if (mine !== session) return;
+
+    const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    source = {
+      grab(shape, width) {
+        context.canvas.width = width;
+        context.canvas.height = Math.round(width * shape);
+        context.drawImage(video, 0, 0, width, context.canvas.height);
+        const { data } = context.getImageData(0, 0, width, context.canvas.height);
+        return { data, width, height: context.canvas.height, longSide: (width * 16) / 9 };
+      },
+      close() {
+        video.pause();
+      },
+    };
+
+    const stats = run(mine, {
+      shape: FILM_SHAPE,
+      width,
+      markers: () => PRINTED_MARKERS,
+      scene: () => filmScene(video.currentTime),
+      onPicture(answer, s) {
+        show("Watch the orange car. Does it stay on the board?",
+          `${Math.round(s.perSecond ?? 0)} pictures a second`, [["back", "Stop"]]);
+      },
+    });
+
+    video.onended = () => {
+      if (mine !== session) return;
+      const perSecond = keepResult("film", stats, video.duration);
+      save("magicWidth", width);
+      const smaller = WIDTHS[WIDTHS.indexOf(width) + 1];
+      if (perSecond < GOOD && smaller) return film(smaller); // once more, with less work
+      stop();
+      show(perSecond >= GOOD ? "Your phone is fast enough!" : "This phone is a bit slow for it.",
+        `${perSecond} pictures a second. We need ${GOOD}, and the film has 30.`,
+        [["film", "Again"], ["back", "Done", true]]);
+    };
+  }
+
+  // --------------------------------------------------------------- my table
+
+  async function table() {
+    stop();
+    const mine = ++session;
+    // Must happen right in the tap, or iPhones refuse.
+    const asked = gravity.start();
+    if (!(await prepare(mine))) return;
+    await asked;
+    let camera;
+    try {
+      video.onended = null;
+      video.removeAttribute("src");
+      camera = await openCamera(video);
+    } catch (error) {
+      if (mine === session) fail(error instanceof CameraProblem ? error.message : "The camera didn't start. Please try again.");
+      return;
+    }
+    if (mine !== session) return camera.close();
+    source = camera;
+
+    let placedAt = null;
+    let act = null;
+    let failed = false;
+    let good = null; // measured from the moment the puzzle stands on the table
+    const began = performance.now();
+
+    const stats = run(mine, {
+      shape: TABLE_SHAPE,
+      width: load("magicWidth", WIDTHS[0]),
+      markers: () => PRINTED_MARKERS,
+      up() {
+        if (!place) return null;
+        place = null;
+        return gravity.up() ?? [0, -0.26, -0.97]; // a usual way to hold it
+      },
+      scene: () => (act ? act((performance.now() - placedAt) / 1000) : { cars: [], line: null }),
+      onPicture(answer, s, tried) {
+        if (tried) failed = !answer.view;
+        if (answer.view && placedAt === null) {
+          placedAt = performance.now();
+          act = tableScene();
+          good = { pictures: s.pictures, at: performance.now() };
+          s.lost = 0;
+        }
+        if (!answer.view && placedAt !== null) {
+          placedAt = null;
+          act = null;
+        }
+        const speed = good && performance.now() - good.at > 1500
+          ? `${Math.round(((s.pictures - good.pictures) * 1000) / (performance.now() - good.at))} pictures a second. ` : "";
+        if (placedAt !== null) {
+          show("Walk around it, go closer, look from the side!",
+            `${speed}${answer.kind === "markers" ? "Holding on to the board." : `Holding on to ${answer.points} points.`}`,
+            [["finish", "Finish"], ...(answer.kind === "table" ? [["again", "Place again", true]] : [])]);
+        } else if (failed) {
+          show("I can't hold on to this table.",
+            "Put a magazine, a newspaper or a few small things there, look down at them, and tap again.",
+            [["finish", "Finish"], ["place", "Put the puzzle here", true]]);
+        } else {
+          show(good ? "I lost the table. Look at it again, and tap." : "Lay a magazine or a few flat things on a table. Look down at them and tap.",
+            "The app holds on to their patterns.", [["finish", "Finish"], ["place", "Put the puzzle here", true]]);
+        }
+      },
+    });
+
+    actionsLater.finish = () => {
+      if (good && stats.pictures > good.pictures + 10) {
+        const seconds = (performance.now() - good.at) / 1000;
+        stats.perSecond = (stats.pictures - good.pictures) / seconds;
+        keepResult("table", stats, (performance.now() - began) / 1000);
+      }
+      stop();
+      menu();
+    };
+    actionsLater.again = async () => {
+      placedAt = null;
+      act = null;
+      await forget();
+      place = true;
+    };
+  }
+  const actionsLater = {};
+
+  // ---------------------------------------------------------------- buttons
+
+  async function copy() {
+    const text = [
+      ...Object.values(results).map((r) => r.long),
+      `Screen ${screen.width}x${screen.height} @${window.devicePixelRatio}, ${navigator.hardwareConcurrency ?? "?"} cores`,
+      navigator.userAgent,
+    ].join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      show("Copied. Paste it in the chat with Claude.", "", [["back", "Back", true]]);
+    } catch {
+      show("Take a screenshot of this:", text, [["back", "Back", true]]);
+    }
+  }
+
+  const commands = {
+    film: () => film(), table, copy,
+    place: () => { place = true; },
+    again: () => actionsLater.again(),
+    finish: () => actionsLater.finish(),
+    back() {
+      stop();
+      menu();
+    },
+    close() {
+      stop();
+      dialog.close();
+    },
+  };
+  actions.addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    if (button) commands[button.dataset.do]();
+  });
+  dialog.addEventListener("cancel", stop);
+  document.addEventListener("visibilitychange", () => {
+    if (dialog.open && document.hidden && source) {
+      stop();
+      menu();
+    }
+  });
+
+  return {
+    open() {
+      dialog.showModal();
+      menu();
+    },
+  };
+}

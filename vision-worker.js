@@ -3,18 +3,22 @@
 // in:  { job, type: "start" }
 //      { job, type: "look", picture, markers }
 //      { job, type: "flatten", picture, markers, options }
+//      { job, type: "follow", picture, options }   see tracker.js
+//      { job, type: "forget" }
 // out: { job, result } or { job, error }
 
-/* global importScripts, createVision */
+/* global importScripts, createVision, createTracker */
 let vision = null;
+let tracker = null;
 
 async function start() {
   if (vision) return true;
-  importScripts("lib/opencv.js", "vision.js");
+  importScripts("lib/opencv.js", "vision.js", "tracker.js");
   let cv = self.cv;
   if (cv instanceof Promise) cv = await cv;
   else if (!cv.Mat) await new Promise((resolve) => { cv.onRuntimeInitialized = resolve; });
   vision = createVision(cv);
+  tracker = createTracker(cv, vision.findMarkers);
   return true;
 }
 
@@ -22,6 +26,11 @@ const JOBS = {
   start,
   look: ({ picture, markers }) => vision.look(picture, markers),
   flatten: ({ picture, markers, options }) => vision.flatten(picture, markers, options),
+  follow({ picture, options }) {
+    const started = performance.now();
+    return { ...tracker.step(picture, options), ms: performance.now() - started };
+  },
+  forget: () => tracker.forget(),
 };
 
 self.addEventListener("message", async ({ data }) => {

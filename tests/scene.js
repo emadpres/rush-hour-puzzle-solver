@@ -14,8 +14,11 @@ export async function loadVision() {
     readFileSync(file("lib/opencv.js"), "utf8"))(
     module, module.exports, createRequire(import.meta.url), ".", "opencv.js");
   const cv = await module.exports;
-  const createVision = new Function(`${readFileSync(file("vision.js"), "utf8")}; return createVision;`)();
-  return { cv, vision: createVision(cv) };
+  const script = (name, value) =>
+    new Function(`${readFileSync(file(name), "utf8")}; return ${value};`)();
+  const vision = script("vision.js", "createVision")(cv);
+  const tracker = script("tracker.js", "createTracker")(cv, vision.findMarkers);
+  return { cv, vision, tracker };
 }
 
 // The black and white squares inside markers 0 to 3 of DICT_4X4_50.
@@ -27,7 +30,7 @@ const COLOURS = {
 };
 export const colourOf = (id) => COLOURS[id];
 
-const PIXELS = 60; // per square, on the flat board
+export const PIXELS = 60; // per square, on the flat board
 
 function flatBoard(cv, markers, edge) {
   const size = (6 + 2 * edge) * PIXELS;
@@ -59,11 +62,12 @@ const unit = (a) => a.map((v) => v / Math.hypot(...a));
  * bottom side. away: distance in squares. zoom: the lens, as focal length
  * divided by the longer side of the whole 16:9 frame, of which the photo is
  * the middle. spin: the phone turned in the hand, in degrees. edge: how far
- * the board goes on around the grid.
+ * the board goes on around the grid. ground: a picture to use in place of the
+ * board, PIXELS per square and `edge` squares wider than the grid.
  */
 export function takePhoto(cv, {
   cars = [], angle = 80, around = 0, away = 17, zoom = 0.8, height = 0.4,
-  width = 540, tall = 675, blur = 0, markers = PRINTED_MARKERS, hide = [], spin = 0, light = 1, edge = 1,
+  width = 540, tall = 675, blur = 0, markers = PRINTED_MARKERS, hide = [], spin = 0, light = 1, edge = 1, ground = null,
 }) {
   const rad = (d) => (d * Math.PI) / 180;
   const [e, a, s] = [rad(Math.min(angle, 89.9)), rad(around), rad(spin)];
@@ -87,7 +91,7 @@ export function takePhoto(cv, {
   };
 
   const visible = Object.fromEntries(Object.entries(markers).filter(([id]) => !hide.includes(Number(id))));
-  const board = flatBoard(cv, visible, edge);
+  const board = ground ?? flatBoard(cv, visible, edge);
   const photo = new cv.Mat(tall, width, cv.CV_8UC4, new cv.Scalar(104, 98, 92, 255));
   const corners = [[-edge, -edge], [6 + edge, -edge], [6 + edge, 6 + edge], [-edge, 6 + edge]];
   const from = cv.matFromArray(4, 1, cv.CV_32FC2, corners.flatMap(([x, y]) => [(x + edge) * PIXELS, (y + edge) * PIXELS]));
@@ -121,6 +125,9 @@ export function takePhoto(cv, {
 
   const data = new Uint8ClampedArray(photo.data);
   if (light !== 1) for (let i = 0; i < data.length; i++) if (i % 4 !== 3) data[i] *= light;
-  for (const mat of [board, photo, from, to, map]) mat.delete();
-  return { data, width, height: tall, longSide, see };
+  for (const mat of [photo, from, to, map]) mat.delete();
+  if (!ground) board.delete();
+  // The way up, as the camera sees it: x right, y down, z away from it.
+  const up = [right[2], down[2], look[2]];
+  return { data, width, height: tall, longSide, see, up };
 }

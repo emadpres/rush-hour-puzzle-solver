@@ -34,3 +34,6 @@ export const look = (picture, markers) =>
   run({ type: "look", picture, markers }, [picture.data.buffer]);
 export const flatten = (picture, markers, options) =>
   run({ type: "flatten", picture, markers, options }, [picture.data.buffer]);
+export const follow = (picture, options) =>
+  run({ type: "follow", picture, options }, [picture.data.buffer]);
+export const forget = () => run({ type: "forget" });

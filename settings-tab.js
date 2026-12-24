@@ -8,6 +8,7 @@ import { LEVELS } from "./generator.js";
 import { onHistory, clearHistory } from "./history.js";
 import { timeText } from "./player.js";
 import { createMatcher } from "./matcher.js";
+import { createMagicView } from "./magic-view.js";
 import { load } from "./store.js";
 
 const TITLES = {
@@ -40,6 +41,11 @@ export function createSettingsTab(root, settings, offline) {
         <p class="quiet" data-part="iphone" hidden>On iPhone: tap Share, then Add to Home Screen. Open the app once from its new icon while you are online, because the icon keeps its own copy of the files.</p>
       </div>
       <div class="group">
+        <h2>Magic window</h2>
+        <p class="quiet">An early test. See a 3D puzzle on your own table, and check how fast this phone is. You don't need the board.</p>
+        <button type="button" class="wide" data-part="magic">Try the magic window</button>
+      </div>
+      <div class="group">
         <h2>My cars</h2>
         <p class="quiet">New puzzles use only these. Tap one to change it: car, truck or not there.</p>
         <div class="garage"></div>
@@ -47,7 +53,7 @@ export function createSettingsTab(root, settings, offline) {
       </div>
       <div class="group">
         <h2>My board</h2>
-        <p class="quiet">The camera needs a marker near each corner of the board. Print the <a href="print/test-board.pdf" target="_blank" rel="noopener">test board</a>, or <a href="print/corner-markers.pdf" target="_blank" rel="noopener">corner markers</a> for a board you already have.</p>
+        <p class="quiet">The camera needs a marker near each corner of the board. Print the <a href="print/test-board.pdf" target="_blank" rel="noopener">test board</a>, or <a href="print/corner-markers.pdf" target="_blank" rel="noopener">corner markers</a> for a board you already have. No printer? <a href="screen-board.html" target="_blank" rel="noopener">Show the board</a> on a laptop or tablet and point the camera at that.</p>
         <div class="stepper" data-key="cellCm"><span>One square</span></div>
         <div class="stepper" data-key="carHeightCm"><span>Car height</span></div>
         <p class="quiet" data-part="limit"></p>
@@ -158,6 +164,11 @@ export function createSettingsTab(root, settings, offline) {
     },
   });
   part("match").addEventListener("click", () => matcher.open());
+  let magic = null;
+  part("magic").addEventListener("click", () => {
+    magic ??= createMagicView();
+    magic.open();
+  });
   part("printed").addEventListener("click", () => {
     settings.set({ board: { ...settings.get().board, markers: null } });
     showBoard();
