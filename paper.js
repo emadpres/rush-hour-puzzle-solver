@@ -150,20 +150,30 @@ function createPaper(cv, { multiply, invert, project }) {
    * Where thin lines are, in a flat picture of the guess: brighter on both
    * sides means a dark line. `sign` is 1 for dark lines, -1 for light ones.
    * Looks close by for thin lines next to a car, and further for thick ones.
+   * With `near`, only that close to where grid lines should be, in squares.
    */
-  function lineMaps(flat, side, cell, sign) {
+  function lineMaps(flat, side, cell, sign, near = 1) {
     const d = flat.data;
     const [down, across] = [new Float32Array(side * side), new Float32Array(side * side)];
     const last = Math.max(3, Math.round(cell * 0.15));
+    const isNear = Array.from({ length: side }, (_, i) => {
+      const at = i / cell - AROUND;
+      return Math.abs(at - Math.round(at)) <= near;
+    });
     for (const step of new Set([Math.max(2, Math.round(cell * 0.075)), last])) {
       for (let y = last; y < side - last; y++) {
         for (let x = last; x < side - last; x++) {
+          if (!isNear[x] && !isNear[y]) continue;
           const i = y * side + x;
           const here = d[i] * sign;
-          const [a, b] = [Math.min(d[i - step] * sign, d[i + step] * sign) - here,
-            Math.min(d[i - step * side] * sign, d[i + step * side] * sign) - here];
-          if (a > down[i]) down[i] = a;
-          if (b > across[i]) across[i] = b;
+          if (isNear[x]) {
+            const a = Math.min(d[i - step] * sign, d[i + step] * sign) - here;
+            if (a > down[i]) down[i] = a;
+          }
+          if (isNear[y]) {
+            const b = Math.min(d[i - step * side] * sign, d[i + step * side] * sign) - here;
+            if (b > across[i]) across[i] = b;
+          }
         }
       }
     }
@@ -321,12 +331,15 @@ function createPaper(cv, { multiply, invert, project }) {
   }
 
   return {
+    snap,
+
     /**
      * How much of each line between two squares can be seen, 0 to 1, and the
      * colour in the middle of every square: what car-reader.js needs.
-     * `surface` is the homography from squares to pixels.
+     * `surface` is the homography from squares to pixels. `sign` is 1 for dark
+     * lines and -1 for light ones, when that is known from before.
      */
-    borders(use, colour, surface, cell = 48) {
+    borders(use, colour, surface, { cell = 48, sign: known = 0 } = {}) {
       const side = Math.round((6 + 2 * AROUND) * cell);
       const toFlat = [1 / cell, 0, -AROUND, 0, 1 / cell, -AROUND, 0, 0, 1];
       const flat = use(new cv.Mat());
@@ -338,13 +351,13 @@ function createPaper(cv, { multiply, invert, project }) {
 
       const pixel = (v) => Math.round((v + AROUND) * cell);
       const seen = (sign) => {
-        const maps = lineMaps(grey, side, cell, sign);
+        const maps = lineMaps(grey, side, cell, sign, 0.24);
         // How strong the line is at spots along a border: the best near it.
         const along = (row, col, horizontal) => {
           const list = [];
-          for (let t = 0.2; t <= 0.8; t += 0.03) {
+          for (let t = 0.2; t <= 0.8; t += Math.max(0.03, 1 / cell)) {
             let best = 0;
-            for (let u = -0.19; u <= 0.19; u += 0.5 / cell) {
+            for (let u = -0.19; u <= 0.19; u += 0.8 / cell) {
               const [x, y] = horizontal ? [col + 1 + u, row + t] : [col + t, row + 1 + u];
               const at = pixel(y) * side + pixel(x);
               const next = horizontal ? side : 1;
@@ -367,10 +380,14 @@ function createPaper(cv, { multiply, invert, project }) {
           [along(i, -1, true), along(i, 5, true), along(-1, i, false), along(5, i, false)]).flat()
           .sort((a, b) => a - b);
         const part = (list) => Math.round((100 * list.filter((v) => v > 0.3 * strong).length) / list.length) / 100;
-        return { strong, outer: around[Math.floor(around.length / 2)], right: right.map((r) => r.map(part)), below: below.map((r) => r.map(part)) };
+        return { sign, strong, outer: around[Math.floor(around.length / 2)], right: right.map((r) => r.map(part)), below: below.map((r) => r.map(part)) };
       };
-      const [dark, light] = [seen(1), seen(-1)];
-      const { strong, right, below } = dark.outer >= light.outer ? dark : light;
+      let best = seen(known || 1);
+      if (!known) {
+        const light = seen(-1);
+        if (light.outer > best.outer) best = light;
+      }
+      const { sign, strong, right, below } = best;
 
       const d = flat.data;
       const colours = Array.from({ length: 36 }, (_, i) => {
@@ -385,7 +402,7 @@ function createPaper(cv, { multiply, invert, project }) {
           return values.sort((a, b) => a - b)[values.length >> 1];
         });
       });
-      return { strong, borders: { right, below }, colours };
+      return { sign, strong, borders: { right, below }, colours };
     },
 
     /**

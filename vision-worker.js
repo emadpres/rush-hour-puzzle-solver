@@ -3,13 +3,16 @@
 // in:  { job, type: "start" }
 //      { job, type: "look", picture, markers, papers }
 //      { job, type: "flatten", picture, markers, options }
-//      { job, type: "follow", picture, options }   see tracker.js
+//      { job, type: "follow", picture, options }   see tracker.js; with
+//        options.read the answer has `cars`, for car-reader.js
 //      { job, type: "forget" }
+//      { job, type: "report" }
 // out: { job, result } or { job, error }
 
 /* global importScripts, createVision, createTracker */
 let vision = null;
 let tracker = null;
+let sign = 0; // whether the board has dark lines or light ones
 
 async function start() {
   if (vision) return true;
@@ -18,7 +21,7 @@ async function start() {
   if (cv instanceof Promise) cv = await cv;
   else if (!cv.Mat) await new Promise((resolve) => { cv.onRuntimeInitialized = resolve; });
   vision = createVision(cv);
-  tracker = createTracker(cv, vision.findMarkers);
+  tracker = createTracker(cv, vision.findMarkers, vision.paper);
   return true;
 }
 
@@ -28,9 +31,19 @@ const JOBS = {
   flatten: ({ picture, markers, options }) => vision.flatten(picture, markers, options),
   follow({ picture, options }) {
     const started = performance.now();
-    return { ...tracker.step(picture, options), ms: performance.now() - started };
+    const answer = tracker.step(picture, options);
+    // Now and then also look which cars stand where, in the same picture.
+    const v = answer.view;
+    const cars = options.read && v && (answer.kind === "board" || answer.kind === "markers")
+      ? vision.read(picture, [v[0], v[1], v[3], v[4], v[5], v[7], v[8], v[9], v[11]], sign) : null;
+    if (cars) sign = cars.sign;
+    return { ...answer, cars, ms: performance.now() - started };
   },
-  forget: () => tracker.forget(),
+  forget() {
+    sign = 0;
+    tracker.forget();
+  },
+  report: () => tracker.report(),
 };
 
 self.addEventListener("message", async ({ data }) => {

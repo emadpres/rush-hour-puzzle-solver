@@ -29,7 +29,7 @@ test("reads cars from the missing lines alone", () => {
     assert.deepEqual(found.doubtful, []);
     assert.deepEqual(parseGrid(toGrid(found.cars)).problems, [], "every car has its own id, and one is red");
   }
-  assert.deepEqual(readCars({ borders: perfect([]) }), { cars: [], doubtful: [], plain: false });
+  assert.deepEqual(readCars({ borders: perfect([]) }), { cars: [], doubtful: [], plain: false, unsure: false });
 });
 
 test("says which squares to check", () => {
@@ -101,5 +101,5 @@ test("reads toy cars on the printed board, and an empty board", () => {
     assert.deepEqual(toGrid(found.cars), toGrid(cars));
   }
   const empty = vision.flatten(takePhoto(cv, { width: 1080, tall: 1350 }), PRINTED_MARKERS, {});
-  assert.deepEqual(readCars(empty), { cars: [], doubtful: [], plain: false });
+  assert.deepEqual(readCars(empty), { cars: [], doubtful: [], plain: false, unsure: false });
 });

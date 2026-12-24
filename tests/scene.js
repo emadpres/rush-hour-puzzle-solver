@@ -17,7 +17,7 @@ export async function loadVision() {
   const script = (value, ...names) =>
     new Function(`${names.map((name) => readFileSync(file(name), "utf8")).join("\n")}; return ${value};`)();
   const vision = script("createVision", "paper.js", "vision.js")(cv);
-  const tracker = script("createTracker", "tracker.js")(cv, vision.findMarkers);
+  const tracker = script("createTracker", "tracker.js")(cv, vision.findMarkers, vision.paper);
   return { cv, vision, tracker };
 }
 

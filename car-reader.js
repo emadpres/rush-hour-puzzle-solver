@@ -34,13 +34,14 @@ function bordersFromColours(colours) {
 }
 
 /**
- * Returns { cars, doubtful, plain }. `doubtful` is a list of [row, col] to
- * check. `plain` is true for cars without colours, like white paper. No cars at
- * all when it is only a guess. `strong` is how strong the lines are.
+ * Returns { cars, doubtful, plain, unsure }. `doubtful` is a list of [row, col] to
+ * check. `plain` is true for cars without colours, like white paper. When it
+ * would only be a guess there are no cars, and `unsure` is true. `strong` is how
+ * strong the lines are.
  */
 export function readCars({ borders, colours = null, strong = 255 }) {
   if (strong < FAINT) {
-    if (!colours) return { cars: [], doubtful: [], plain: false };
+    if (!colours) return { cars: [], doubtful: [], plain: false, unsure: true };
     borders = bordersFromColours(colours);
   }
 
@@ -91,11 +92,12 @@ export function readCars({ borders, colours = null, strong = 255 }) {
       }
     }
   }
-  if (cells.size > TOO_MANY) return { cars: [], doubtful: [], plain: false };
+  if (cells.size > TOO_MANY) return { cars: [], doubtful: [], plain: false, unsure: true };
   const { painted, plain } = paint(chosen.map(({ car }) => car), colours);
   return {
     cars: painted,
     plain,
+    unsure: false,
     doubtful: [...cells].sort((a, b) => a - b).map((cell) => [Math.floor(cell / SIZE), cell % SIZE]),
   };
 }

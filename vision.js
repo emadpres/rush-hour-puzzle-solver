@@ -203,6 +203,21 @@ function createVision(cv) {
   return {
     /** For tracker.js: markers in a grey picture, id -> 4 corners in pixels. */
     findMarkers: (use, grey, markers) => findMarkers(use, grey, exact, markers),
+    paper,
+
+    /**
+     * What car-reader.js needs, from a picture where the board is known.
+     * `surface` is the homography from squares to parts of the picture, `sign`
+     * the one that came with the last answer.
+     */
+    read(picture, surface, sign = 0) {
+      return tidily((use) => {
+        const colour = use(new cv.Mat(picture.height, picture.width, cv.CV_8UC4));
+        colour.data.set(picture.data);
+        const pixels = surface.map((v, i) => (i < 3 ? v * picture.width : i < 6 ? v * picture.height : v));
+        return paper.borders(use, colour, pixels, { cell: 34, sign });
+      });
+    },
 
     /**
      * A quick look at a small live picture:

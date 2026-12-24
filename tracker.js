@@ -13,15 +13,16 @@
 // pictures themselves while the camera moves, together with the lens.
 
 /* exported createTracker */
-function createTracker(cv, findMarkers) {
+function createTracker(cv, findMarkers, paper = null) {
   const MOST = 90; // points to follow
   const FEWEST = 10; // fewer than this is lost
   const CELLS = [7, 9]; // points are spread over this many parts of the picture
   const FIND_MARKERS_EVERY = 10; // pictures
+  const FIND_BOARD_EVERY = 4;
   const REFILL_EVERY = 12;
   const LINE_UP_EVERY = 6;
   const MOST_KEPT = 12; // pictures of the table to line up with
-  const USUAL_LENS = 0.8; // fits most phones and tablets
+  const USUAL_LENS = 0.78; // fits most phones and tablets: 0.72 to 0.84
   const MOST_VIEWS = 24;
   const IDEAS = 5;
   const ENOUGH = 40; // views after the angle is settled, then it is left alone
@@ -30,7 +31,8 @@ function createTracker(cv, findMarkers) {
 
   let before = null; // the last picture, in grey
   // { on, at, fixed }: `at` is where a point is in the picture now. `on` is
-  // where it is on the board, or for a table where it was in the first picture.
+  // where it is on the board, in squares, or for a table where it was in the
+  // first picture.
   let points = [];
   let surface = null; // homography from `on` to `at`
   let table = null; // see "how the table lies"
@@ -38,7 +40,8 @@ function createTracker(cv, findMarkers) {
   let lens = USUAL_LENS; // focal length divided by the longer side of the frame
   let kept = []; // { grey, surface, spots }, see "lining up with kept pictures"
   let missing = 0; // how many pictures ago the table was lost, or 0
-  let kind = null; // "markers" or "table"
+  let kind = null; // "markers", "table" or "board": a drawn one
+  let adrift = 0; // how often in a row lining up with kept pictures failed
   let count = 0;
 
   function tidily(work) {
@@ -92,17 +95,12 @@ function createTracker(cv, findMarkers) {
     table = null;
     views = [];
     missing = 0;
-    for (const { grey, spots } of kept) {
-      grey.delete();
-      spots?.keys.delete();
-      spots?.codes.delete();
-    }
-    kept = [];
+    dropKept();
   }
 
-  /** Out of sight. A board is found by its markers, a table by its pictures. */
+  /** Out of sight. Markers are found again, all else by the kept pictures. */
   function lose() {
-    if (kind !== "table") {
+    if (kind === "markers") {
       letGo();
       return;
     }
@@ -244,6 +242,16 @@ function createTracker(cv, findMarkers) {
   }
 
   // clone() shares the pixels, and they stay until both are deleted.
+  function dropKept() {
+    for (const { grey, spots } of kept) {
+      grey.delete();
+      spots?.keys.delete();
+      spots?.codes.delete();
+    }
+    kept = [];
+    adrift = 0;
+  }
+
   function keep(grey) {
     if (kept.length < MOST_KEPT) kept.push({ grey: grey.clone(), surface, spots: null });
   }
@@ -394,6 +402,43 @@ function createTracker(cv, findMarkers) {
   const OTHER_STARTS = [USUAL_UP, [0, -0.9, -0.6], [0, -0.15, -1], [-0.6, -0.4, -0.8], [0.6, -0.4, -0.8], [0, 0.4, -0.9]]
     .map(unit);
 
+  // --------------------------------------------------------- a drawn board
+
+  /** Looks for a board without printed markers, and starts to follow it. */
+  function startBoard(use, grey, papers) {
+    const found = paper.find(use, grey, { papers });
+    if (!found.surface || !found.sure) return;
+    letGo();
+    surface = found.surface;
+    addSpots(use, grey);
+    if (points.length < FEWEST * 1.5) {
+      letGo();
+      return;
+    }
+    kind = "board";
+    keep(grey);
+  }
+
+  /**
+   * Cars move and hands come and go, so the kept pictures get old. When they
+   * don't fit any more, the drawn lines say where the board is.
+   */
+  function renewBoard(use, grey) {
+    const found = paper.snap(use, grey, surface);
+    if (!found?.sure) return;
+    // Only a small correction can be right.
+    const off = Math.max(...[[0, 0], [6, 0], [6, 6], [0, 6]].map((corner) => {
+      const [a, b] = [project(surface, corner), project(found.surface, corner)];
+      return Math.hypot(a[0] - b[0], a[1] - b[1]);
+    }));
+    if (off > grey.cols * 0.05) return;
+    surface = found.surface;
+    const home = invert(surface);
+    points = points.map((point) => ({ ...point, on: project(home, point.at) }));
+    dropKept();
+    keep(grey);
+  }
+
   // ---------------------------------------------------- how the table lies
 
   // A square on the table must look like a real square, turned in space, from
@@ -466,7 +511,7 @@ function createTracker(cv, findMarkers) {
       const next = change(now, step.map((v) => v * Math.min(1, 0.5 / length_)));
       const nextList = errors(next);
       const nextCost = total(nextList);
-      const fine = nextCost < cost && next.lens > 0.55 && next.lens < 1.6 && (!next.up || next.up[2] < -0.2);
+      const fine = nextCost < cost && next.lens > (guess.up ? 0.55 : 0.68) && next.lens < (guess.up ? 1.6 : 0.95) && (!next.up || next.up[2] < -0.2);
       if (fine) {
         const small = cost - nextCost < cost * 1e-4;
         [now, list, cost] = [next, nextList, nextCost];
@@ -509,6 +554,8 @@ function createTracker(cv, findMarkers) {
 
   /** Keeps this view if it is from a new side, and then thinks again. */
   function learn(picture) {
+    // Hand-drawn squares aren't square enough to learn anything from.
+    if (kind === "board") return;
     // Four spots that are spread over the board, to compare views with.
     const spots = kind === "markers" ? [[0, 0], [6, 0], [6, 6], [0, 6]]
       : [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]].map(([x, y]) => [x * picture.width, y * picture.height]);
@@ -565,7 +612,9 @@ function createTracker(cv, findMarkers) {
     const off = between(table.first, table.up);
     if (off > 0.2) return { up: table.first, lens: USUAL_LENS };
     const part = Math.min(1, 0.052 / Math.max(off, 1e-6)); // at most 3 degrees
-    return { up: unit(table.first.map((v, i) => v + (table.up[i] - v) * part)), lens: table.lens };
+    // On real phones the pictures say a lens that is too short, so far for an
+    // unknown reason. The usual one is closer.
+    return { up: unit(table.first.map((v, i) => v + (table.up[i] - v) * part)), lens: USUAL_LENS };
   }
 
   /**
@@ -619,10 +668,28 @@ function createTracker(cv, findMarkers) {
 
   return {
     forget,
+
+    /**
+     * For the test results: how the table looked from several sides, as plain
+     * numbers, to find out why the lens comes out too short. Every view is a
+     * homography from the first picture, in parts of its longer side.
+     */
+    report() {
+      if (!table) return null;
+      const size = table.picture.longSide;
+      const some = views.filter((_, i) => i % Math.ceil(views.length / 8) === 0);
+      return some.map((view) => {
+        const m = multiply(multiply([1 / size, 0, 0, 0, 1 / size, 0, 0, 0, 1], view), [size, 0, 0, 0, size, 0, 0, 0, 1]);
+        return m.slice(0, 8).map((v) => Math.round((v / m[8]) * 1e4) / 1e4);
+      });
+    },
+
     /**
      * picture: { data, width, height, longSide }, 4 bytes per pixel
-     * options: { markers, up, sensed }
+     * options: { markers, up, sensed, board, papers }
      *   markers  where they are on the board, or null to ignore markers
+     *   board    also look for a board without markers, see paper.js
+     *   papers   what is known about its corner papers, or null
      *   up       place the board on the table now, see placeOnTable
      *
      * Returns { view, kind, missing, points, lens, settled, spread, corrected, used }
@@ -633,7 +700,7 @@ function createTracker(cv, findMarkers) {
      *   corrected  how far off the pictures say the first idea was, in degrees
      *   used       how much of that was believed, in degrees
      */
-    step(picture, { markers = null, up = null, sensed = true } = {}) {
+    step(picture, { markers = null, up = null, sensed = true, board = false, papers = null } = {}) {
       return tidily((use) => {
         const colour = use(new cv.Mat(picture.height, picture.width, cv.CV_8UC4));
         colour.data.set(picture.data);
@@ -648,21 +715,29 @@ function createTracker(cv, findMarkers) {
 
         follow(use, grey);
         const due = count % FIND_MARKERS_EVERY === 0 || (kind === "markers" && points.length < 12);
-        const seen = markers && kind !== "table" && due &&
+        const seen = markers && (kind === null || kind === "markers") && due &&
           useMarkers(findMarkers(use, grey, markers), markers);
 
-        if (up && kind !== "markers") {
+        if (board && kind === null && count % FIND_BOARD_EVERY === 0) startBoard(use, grey, papers);
+        else if (up && kind !== "markers") {
           placeOnTable(use, grey, picture, up, sensed);
         } else if (missing) {
+          // A drawn board may also be found afresh, when the cars have moved
+          // too much to know it again.
           if (missing++ % 2 === 1) search(use, grey);
+          else if (kind === "board" && missing % 6 === 0) startBoard(use, grey, papers);
         } else if (kind) {
           const next = fit(use);
           if (next) surface = next;
           else lose();
           if (kind === "markers" && seen && points.filter((p) => p.fixed).length >= 11) addCrossings(grey);
           // The slow jobs take turns, so no single picture takes long.
-          if (kind === "table" && !missing && count % LINE_UP_EVERY === 1) lineUp(use, grey);
-          if (kind === "table" && !missing && (count % REFILL_EVERY === 3 || points.length < MOST / 2)) addSpots(use, grey);
+          const own = kind === "table" || kind === "board";
+          if (own && !missing && count % LINE_UP_EVERY === 1) {
+            adrift = lineUp(use, grey) ? 0 : adrift + 1;
+            if (kind === "board" && adrift >= 3) renewBoard(use, grey);
+          }
+          if (own && !missing && (count % REFILL_EVERY === 3 || points.length < MOST / 2)) addSpots(use, grey);
           if (surface && count % 3 === 2) learn(picture);
         }
 
