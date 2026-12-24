@@ -1,0 +1,110 @@
+// The state of one puzzle being played. No browser features here.
+//
+// Game: {
+//   start,      cars at the beginning
+//   cars,       cars now
+//   plan,       moves still to go, or null when they must be worked out again
+//   hint,       0 = nothing shown, 1 = which car, 2 = where to, 3 = move shown
+//   past,       earlier states, for Undo
+//   hintsUsed,  how many moves needed a hint
+//   solution,   the shortest solution from the start
+// }
+
+import { applyMove, isSolved } from "./grid.js";
+
+export const MAX_HINT = 3;
+
+export function newGame(cars, moves) {
+  return {
+    start: cars, solution: moves, cars, plan: moves, hint: 0, past: [], hintsUsed: 0,
+  };
+}
+
+/** Shows a little more about the next move. */
+export function moreHelp(game) {
+  if (!game.plan?.length || game.hint === MAX_HINT) return game;
+  return {
+    ...game,
+    hint: game.hint + 1,
+    hintsUsed: game.hintsUsed + (game.hint === 0 ? 1 : 0),
+  };
+}
+
+/**
+ * Makes a move. If it is the planned one, the plan continues. Any other move
+ * is fine too, but then `plan` becomes null and the solver has to run again.
+ */
+export function makeMove(game, move) {
+  const cars = applyMove(game.cars, move);
+  const next = game.plan?.[0];
+  const planned = next && next.id === move.id && next.delta === move.delta;
+  return {
+    ...game,
+    cars,
+    plan: isSolved(cars) ? [] : planned ? game.plan.slice(1) : null,
+    hint: 0,
+    past: [...game.past, { cars: game.cars, plan: game.plan }],
+  };
+}
+
+export function undoMove(game) {
+  const before = game.past.at(-1);
+  if (!before) return game;
+  return { ...game, ...before, hint: 0, past: game.past.slice(0, -1) };
+}
+
+/** Starts the same puzzle from the beginning. */
+export function restart(game) {
+  return newGame(game.start, game.solution);
+}
+
+export function directionOf(car, delta) {
+  if (car.horizontal) return delta < 0 ? "left" : "right";
+  return delta < 0 ? "up" : "down";
+}
+
+/** How far a car can slide each way: { min, max } as deltas, e.g. -2 and 1. */
+export function freeRange(cars, id) {
+  const reach = (step) => {
+    let delta = 0;
+    for (;;) {
+      try {
+        applyMove(cars, { id, delta: delta + step });
+      } catch {
+        return delta;
+      }
+      delta += step;
+    }
+  };
+  return { min: reach(-1), max: reach(1) };
+}
+
+/** The next unused car, so entering a board needs fewer taps. */
+export function nextUnused(ids, cars, current) {
+  const used = new Set(cars.map((car) => car.id));
+  const from = ids.indexOf(current) + 1;
+  const order = [...ids.slice(from), ...ids.slice(0, from)];
+  return order.find((id) => !used.has(id)) ?? current;
+}
+
+/**
+ * The car covering two cells and everything between them, or null when they
+ * are not in one line, not 2 or 3 long, or something is in the way.
+ */
+export function carBetween(id, [r1, c1], [r2, c2], cars) {
+  const horizontal = r1 === r2;
+  if (!horizontal && c1 !== c2) return null;
+  const len = Math.abs(horizontal ? c1 - c2 : r1 - r2) + 1;
+  if (len < 2 || len > 3) return null;
+  const car = { id, row: Math.min(r1, r2), col: Math.min(c1, c2), len, horizontal };
+  const covers = (other, row, col) =>
+    other.horizontal
+      ? row === other.row && col >= other.col && col < other.col + other.len
+      : col === other.col && row >= other.row && row < other.row + other.len;
+  for (let i = 0; i < len; i++) {
+    const row = car.row + (horizontal ? 0 : i);
+    const col = car.col + (horizontal ? i : 0);
+    if (cars.some((other) => other.id !== id && covers(other, row, col))) return null;
+  }
+  return car;
+}

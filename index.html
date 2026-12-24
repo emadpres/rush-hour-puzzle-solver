@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Car puzzle</title>
+<meta name="claude:search" content="A helper app for a sliding car parking puzzle on a 6 by 6 board, like Rush Hour. Copy the cars from a real board, then get step by step hints until the red car can drive out. Blue parking-sign colours, an asphalt board and small cars seen from above.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1c5bd0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d2350" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="Car puzzle">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/overpass-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Car puzzle</h1>
+  <button type="button" id="badge" class="badge" data-state="checking"><i></i><span>Checking</span></button>
+</header>
+<div id="banner" class="banner" role="status" hidden>
+  <p></p>
+  <progress max="1" value="0"></progress>
+</div>
+<main>
+  <section id="tab-solve" class="tab" aria-label="Solve"></section>
+  <section id="tab-new" class="tab" aria-label="New puzzle" hidden></section>
+  <section id="tab-settings" class="tab" aria-label="Settings" hidden></section>
+</main>
+<nav aria-label="Main">
+  <button type="button" data-tab="solve" aria-current="page">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 12h9M13 8.5l3.5 3.5-3.5 3.5"/></svg>Solve</button>
+  <button type="button" data-tab="new">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 8v8M8 12h8"/></svg>New puzzle</button>
+  <button type="button" data-tab="settings">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="3"/><circle cx="9" cy="17" r="3"/></svg>Settings</button>
+</nav>
+<noscript>This app needs JavaScript.</noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>
