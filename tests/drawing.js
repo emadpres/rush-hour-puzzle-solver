@@ -14,13 +14,16 @@ export const EDGE = 3;
  *   grid     false for a sheet without the 6 x 6 grid
  *   corners  "sheet" next to the grid, "loose" on their own papers, or null
  *   busy     other things lie on the table
+ *   cars     pieces of paper that lie on the grid
+ *   edge     false for pieces without a line around the edge
+ *   colours  id -> [r, g, b] for coloured pieces
  * }
  * Returns { ground, grid }: `grid` is where the 4 corners were really drawn,
  * in squares. Delete `ground` afterwards.
  */
 export function drawBoard(cv, random, {
   pen = 0.07, ink = [45, 45, 70], sloppy = 0.5, paper = "white", grid = true, corners = "sheet", busy = false,
-  lines = [70, 65, 60],
+  lines = [70, 65, 60], cars = [], edge = true, colours = null,
 } = {}) {
   const size = (6 + 2 * EDGE) * PIXELS;
   const ground = new cv.Mat(size, size, cv.CV_8UC4, new cv.Scalar(150, 112, 80, 255));
@@ -92,6 +95,33 @@ export function drawBoard(cv, random, {
       stroke([0, i], [6, i], 0.03, lines);
     }
     real.splice(0, 4, [0, 0], [6, 0], [6, 6], [0, 6]);
+  }
+
+  for (const car of cars) {
+    // A piece cut out by hand, not quite straight, and laid down by a child.
+    const long = car.len - 0.2 + about(0.1 * sloppy);
+    const wide = 0.8 + about(0.12 * sloppy);
+    const [w, h] = car.horizontal ? [long, wide] : [wide, long];
+    const middle = [car.col + (car.horizontal ? car.len : 1) / 2 + about(0.12 * sloppy),
+      car.row + (car.horizontal ? 1 : car.len) / 2 + about(0.12 * sloppy)];
+    const turn = about(0.12 * sloppy);
+    const at = ([u, v]) => [
+      middle[0] + u * Math.cos(turn) - v * Math.sin(turn), middle[1] + u * Math.sin(turn) + v * Math.cos(turn)];
+    const shape = (less, colour) => {
+      const points = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) =>
+        at([u * (w / 2 - less) + about(0.03 * sloppy), v * (h / 2 - less) + about(0.03 * sloppy)]));
+      const mat = cv.matFromArray(4, 1, cv.CV_32SC2, points.flat().map((v) => Math.round(px(v))));
+      cv.fillConvexPoly(ground, mat, new cv.Scalar(...colour, 255), cv.LINE_AA);
+      mat.delete();
+      return points;
+    };
+    shape(-0.012, [206, 204, 198]); // its shadow
+    shape(0, colours?.[car.id] ?? [244, 243, 238]);
+    if (edge) {
+      const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) =>
+        at([u * (w / 2 - pen * 0.8) + about(0.03 * sloppy), v * (h / 2 - pen * 0.8) + about(0.03 * sloppy)]));
+      for (let i = 0; i < 4; i++) draw(c[i], c[(i + 1) % 4]);
+    }
   }
 
   if (corners) {

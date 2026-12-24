@@ -77,6 +77,7 @@ would stay on the old version.
 | `tracker.js`, `gravity.js` | Follow a board, or any table, from picture to picture |
 | `magic-view.js`, `scene3d.js`, `lines.js` | The magic window: 3D cars, and what they say |
 | `paper.js` | Find a board drawn with a pen, or four papers with dots around a board |
+| `car-reader.js` | Work out the cars from the grid lines they cover. No browser code |
 | `corner-editor.js` | Four dots to drag onto the corners of the grid in a photo |
 | `drawing-guide.js` | Shows how to draw a board |
 | `matcher.js`, `geometry.js` | "Match printed markers" for other boards |

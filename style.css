@@ -158,6 +158,7 @@ nav button[aria-current] svg { background: var(--paint); color: var(--on-paint);
 @keyframes flash { from { opacity: .9; } to { opacity: 0; } }
 .lot .shot { position: absolute; left: 10px; top: 10px; width: calc(100% - 38px); height: calc(100% - 20px); border-radius: 8px; }
 .has-photo .bays { background: none; position: relative; }
+.has-photo .car { opacity: .82; }
 .has-photo .bay { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .45), inset 0 0 0 2px rgb(0 0 0 / .12); }
 
 .match { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; color: var(--ink); background: var(--sign); }

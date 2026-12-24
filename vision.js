@@ -257,7 +257,8 @@ function createVision(cv) {
      * looking for them. `papers` is as in look(). A drawn board is taken at
      * the height of the paper, so its lines fit.
      *
-     * The result also has `grid`, `sure` (false when the corners are only a
+     * The result also has what car-reader.js needs to find the cars, and
+     * `grid`, `sure` (false when the corners are only a
      * guess) and `dice` (the 4 papers, or null), in parts of the picture.
      */
     flatten(picture, markers, { height = 0, size = 600, papers, grid = null } = {}) {
@@ -291,6 +292,7 @@ function createVision(cv) {
           angle: Math.round(place.angle * 10) / 10,
           grid: CORNERS.map((c) => part(project(place.surface, c))),
           sure, dice: dice && dice.map((corners) => corners.map(part)),
+          ...paper.borders(use, colour, place.surface),
         };
       });
     },

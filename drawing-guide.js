@@ -8,6 +8,11 @@ const grid = (x, y, cell) => [0, 1, 2, 3, 4, 5, 6].map((i) =>
   line(x + i * cell, y, x + i * cell, y + 6 * cell) + line(x, y + i * cell, x + 6 * cell, y + i * cell)).join("");
 const arrow = (x, y) => `<path d="${line(x, y, x + 15, y)}M${x + 9} ${y - 6}l7 6l-7 6" stroke="#d8362f" stroke-width="3.5"/>`;
 const car = (x, y, w, h, colour) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="${colour}" stroke="none"/>`;
+/** A car cut out of white paper, with a pen line around the edge. */
+const piece = (x, y, w, h) => `
+  <rect x="${x - 0.5}" y="${y - 0.5}" width="${w + 2.5}" height="${h + 3}" fill="#b9bfca" stroke="none"/>
+  <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff" stroke="none"/>
+  <rect x="${x + 2.5}" y="${y + 2.5}" width="${w - 5}" height="${h - 5}" fill="none" stroke-width="3"/>`;
 
 const DOTS = [[[0, 0]], [[-5, 0], [5, 0]], [[-5, 4.5], [5, 4.5], [0, -5]], [[-5, -5], [5, -5], [5, 5], [-5, 5]]];
 /** A square with dots, `n` from 1 to 4, around a middle. */
@@ -22,9 +27,9 @@ const picture = (label, content, back) => `
   </svg>`;
 
 const SHEET = '<rect x="20" y="8" width="180" height="184" fill="#fff" stroke="none"/>';
-const DRAWN = picture("A sheet of paper with a grid of 6 by 6 squares, an arrow at the third row on the right, and paper cars",
-  `${SHEET}${car(43, 73, 41, 18, "#e5322d")}${car(87, 29, 18, 62, "#1f8f4a")}${car(43, 139, 62, 18, "#2f6df0")}${car(131, 95, 18, 40, "#ffd21f")}
-   <path d="${grid(41, 27, 22)}"/>${arrow(178, 82)}`, "#b98a5e");
+const DRAWN = picture("A sheet of paper with a grid of 6 by 6 squares, an arrow at the third row on the right, and white paper cars with a line around the edge",
+  `${SHEET}<path d="${grid(41, 27, 22)}"/>${arrow(178, 82)}
+   ${piece(43, 73, 40, 18)}${piece(87, 29, 18, 62)}${piece(43, 139, 62, 18)}${piece(131, 95, 18, 40)}`, "#b98a5e");
 const CORNERS = picture("A board with a small paper at every corner: 1 dot at the top left, then 2, 3 and 4 clockwise",
   `<rect x="44" y="34" width="132" height="132" rx="6" fill="#e6d3b1" stroke="none"/>
    <path d="${grid(50, 40, 20)}" stroke="#c4ab80" stroke-width="1.5"/>${car(52, 82, 36, 16, "#e5322d")}${car(92, 42, 16, 56, "#1f8f4a")}
@@ -41,9 +46,10 @@ export function createDrawingGuide({ camera = null } = {}) {
       <ol>
         <li>Draw 6 × 6 squares with a felt pen. 2 cm (0.8 in) each is good: that's 4 boxes on squared paper.</li>
         <li>Draw an arrow on the right of the third row. That's the exit.</li>
-        <li>Lay the cars on it: bits of coloured paper, or bricks. Each covers 2 or 3 squares. The red one goes in the row with the arrow.</li>
+        <li>Cut out the cars, 2 or 3 squares long and a bit narrower than a square. Draw a line around the edge of each one. You don't need colours.</li>
+        <li>Lay them on the grid. The car in the row with the arrow is the red car. It has to get out.</li>
       </ol>
-      <p>Hold the phone so that the exit is on the right.</p>
+      <p>Hold the phone so that the exit is on the right. The app finds the cars by itself and gives them colours on the screen. Toy cars or bricks work too.</p>
       <h2>Or use a board you have</h2>
       ${CORNERS}
       <ol>

@@ -8,6 +8,7 @@ import { createPlayer } from "./player.js";
 import { createSheet, button, more, plural } from "./sheet.js";
 import { findSolution } from "./worker-client.js";
 import { createScanner, toCanvas } from "./scanner.js";
+import { readCars } from "./car-reader.js";
 import { angleLimit } from "./guide.js";
 import { flatten } from "./vision-client.js";
 import { createCornerDialog } from "./corner-editor.js";
@@ -35,6 +36,8 @@ export function createSolveTab(root, settings) {
   let advice = null; // what the scanner said last
   let photo = null; // canvas of the board from above, never saved
   let shot = null; // { picture, grid } as it was photographed, never saved
+  let read = null; // the cars the camera found, while nobody changed them
+  let doubtful = []; // squares that somebody should check
   let visible = false;
 
   const commands = {
@@ -167,14 +170,23 @@ export function createSolveTab(root, settings) {
   const guide = createDrawingGuide({ camera: () => commands.scan() });
 
   function usePhoto(picture, flat) {
-    // New corners for the same photo keep the cars that were traced already.
-    if (shot?.picture !== picture) {
-      edit([]);
-      colour = ESCAPING;
-    }
+    // New corners for the same photo keep the cars somebody traced.
+    const fresh = shot?.picture !== picture || cars === read;
     shot = { picture, grid: flat.grid };
     showPhoto(toCanvas(flat));
-    message = "Got it! Now trace each car: choose its colour and drag along it.";
+    if (fresh) {
+      const found = readCars(flat);
+      edit(found.cars);
+      read = found.cars;
+      doubtful = found.doubtful;
+      colour = nextUnused(IDS, cars, ESCAPING);
+    }
+    if (cars.length === 0) message = "Got it! Now trace each car: choose its colour and drag along it.";
+    else if (fresh) {
+      message = doubtful.length
+        ? `I see ${plural(cars.length, "car")}. Please check the striped squares.`
+        : `I see ${plural(cars.length, "car")}. Is that right?`;
+    }
     render();
   }
 
@@ -241,6 +253,7 @@ export function createSolveTab(root, settings) {
     undo = [...undo.slice(-49), cars];
     cars = next;
     message = null;
+    doubtful = [];
   }
 
   function openEditor(next) {
@@ -278,7 +291,7 @@ export function createSolveTab(root, settings) {
     const already = !problem && isSolved(cars);
     board.setMode("edit");
     board.setCars(cars);
-    board.setMarks({ wrong: cars.length ? problems.flatMap((p) => p.cells) : [] });
+    board.setMarks({ wrong: cars.length ? [...problems.flatMap((p) => p.cells), ...doubtful] : [] });
 
     palette.hidden = false;
     for (const chip of palette.children) {
@@ -295,7 +308,9 @@ export function createSolveTab(root, settings) {
     const canSolve = !busy && !already && cars.length > 0 && problems.length === 0;
     const quiet = [button("scan", photo ? "New photo" : "Use the camera")];
     if (photo) quiet.push(button("corners", "Move corners"), button("hidePhoto", "Hide photo"));
-    sheet.show(text, cars.length ? "Tap a car to remove it." : "",
+    sheet.show(text, cars.length === 0 ? ""
+      : photo ? "Tap a car to remove it, or drag to add one."
+        : "Tap a car to remove it.",
       cars.length || photo
         ? [
             button("undoEdit", "Undo", { off: undo.length === 0 }),

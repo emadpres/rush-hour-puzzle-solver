@@ -74,6 +74,9 @@ export function createCornerEditor(view, { picture, grid = null, onChange = () =
     draw();
   }
 
+  // Otherwise a tap on a button right after a quick drag gets lost.
+  frame.addEventListener("touchstart", (event) => event.preventDefault(), { passive: false });
+
   handles.forEach((handle, i) => {
     let grip = null;
     handle.addEventListener("pointerdown", (event) => {

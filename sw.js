@@ -11,7 +11,7 @@
 /* release:start */
 const RELEASE = {
   "version": "0.7.0",
-  "build": "a783f8881781",
+  "build": "1c6822e2f12d",
   "files": {
     "app.js": {
       "sha256": "07fc220e6fceb1e51cdc8e0ce903494c5e2a14e609fcfe8a916c7703f8baa070",
@@ -29,13 +29,17 @@ const RELEASE = {
       "sha256": "a3517fe6394b9c0ad9cfbb13fd2d70f7bbbf8e6153a949f450c5a0e1e0cbf419",
       "bytes": 3078
     },
+    "car-reader.js": {
+      "sha256": "50887fdc96a3526200cd1b8108763c26639d1d6f2b4a00af4d3db224e90694a5",
+      "bytes": 8315
+    },
     "corner-editor.js": {
-      "sha256": "c8e33ee4fc3659fedb2582e66aa6a5a5f49c1e8ded4b1975d51751e552db8007",
-      "bytes": 5978
+      "sha256": "34fc4eb85e093dbd7a267018677a0e31afbb48f02fd8f17dc43cd71d0e8e8bee",
+      "bytes": 6143
     },
     "drawing-guide.js": {
-      "sha256": "ff787adfe717f8251e9c37f80ebb0b895ed281fd850db75cab694328dcad6263",
-      "bytes": 4244
+      "sha256": "67bdfb4db3cc869231a263f73de9c47cb063f4611874acbe30300badd243bda1",
+      "bytes": 4855
     },
     "film/board.mp4": {
       "sha256": "1e7e13d49b73b353a5265502c0c63d8de4e998430b6d2a1ef92750685ff24d9e",
@@ -138,8 +142,8 @@ const RELEASE = {
       "bytes": 1395
     },
     "paper.js": {
-      "sha256": "ce2fdc7663c9f3a1bf4475c68ba7fc9466d7d2c14670aab9d10a52c4b858e716",
-      "bytes": 18426
+      "sha256": "37430564db1b3d8acd53382c7bae6b383360eb60f5be2e5660aa37bbe6e1bc0b",
+      "bytes": 22044
     },
     "player.js": {
       "sha256": "e4461f1b22b672c75e91a6c4d65d90ff0986ebf4789d8a2b0e6eff7a18239ea6",
@@ -178,8 +182,8 @@ const RELEASE = {
       "bytes": 1920
     },
     "solve-tab.js": {
-      "sha256": "2014a2ad4edcfb93d2cdd47c3a235fb23c078b4b29ee3ab4fbedcb65363d0005",
-      "bytes": 10682
+      "sha256": "1e4ad296f2e2a2c8cc4c6751efd0a748b9e0d2feecbe736abcbb570f86d59c33",
+      "bytes": 11362
     },
     "solver.js": {
       "sha256": "d3d806616a7a74b01dcc0369feec573f53735197e00e19d221384e7ccde454fc",
@@ -194,8 +198,8 @@ const RELEASE = {
       "bytes": 490
     },
     "style.css": {
-      "sha256": "c77e9f76c836cfcfbd901827ffde4f68fb7f728261a98ae3d2f0e5d72c4f2112",
-      "bytes": 17093
+      "sha256": "7e84ef7cac339b5ed111642358059eee3e8bce38e4052ec23708867d5d14dc14",
+      "bytes": 17127
     },
     "tracker.js": {
       "sha256": "81385edfbd541c763eb064918a82f669018a8b451f05e85d6d0d5f9fae275c6e",
@@ -210,8 +214,8 @@ const RELEASE = {
       "bytes": 1595
     },
     "vision.js": {
-      "sha256": "985ae9c5511a72b8812818b94991a08d82a9a22a47af76ed176e18a4f84f4370",
-      "bytes": 12792
+      "sha256": "c2ac55f88e115d9784ede075bcc22e591270444333d59d90c966a710a2579acd",
+      "bytes": 12902
     },
     "worker-client.js": {
       "sha256": "a3a23371268f304eb04c2b39336dbe2d072a4aa2b1f11febc4e02ed295683005",

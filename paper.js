@@ -322,6 +322,73 @@ function createPaper(cv, { multiply, invert, project }) {
 
   return {
     /**
+     * How much of each line between two squares can be seen, 0 to 1, and the
+     * colour in the middle of every square: what car-reader.js needs.
+     * `surface` is the homography from squares to pixels.
+     */
+    borders(use, colour, surface, cell = 48) {
+      const side = Math.round((6 + 2 * AROUND) * cell);
+      const toFlat = [1 / cell, 0, -AROUND, 0, 1 / cell, -AROUND, 0, 0, 1];
+      const flat = use(new cv.Mat());
+      cv.warpPerspective(colour, flat, use(cv.matFromArray(3, 3, cv.CV_64F, multiply(surface, toFlat))),
+        new cv.Size(side, side), cv.INTER_LINEAR | cv.WARP_INVERSE_MAP, cv.BORDER_REPLICATE);
+      const grey = use(new cv.Mat());
+      cv.cvtColor(flat, grey, cv.COLOR_RGBA2GRAY);
+      cv.GaussianBlur(grey, grey, new cv.Size(3, 3), 0);
+
+      const pixel = (v) => Math.round((v + AROUND) * cell);
+      const seen = (sign) => {
+        const maps = lineMaps(grey, side, cell, sign);
+        // How strong the line is at spots along a border: the best near it.
+        const along = (row, col, horizontal) => {
+          const list = [];
+          for (let t = 0.2; t <= 0.8; t += 0.03) {
+            let best = 0;
+            for (let u = -0.19; u <= 0.19; u += 0.5 / cell) {
+              const [x, y] = horizontal ? [col + 1 + u, row + t] : [col + t, row + 1 + u];
+              const at = pixel(y) * side + pixel(x);
+              const next = horizontal ? side : 1;
+              const values = horizontal ? maps.down : maps.across;
+              best = Math.max(best, (values[at] * 2 + values[at - next] + values[at + next]) / 4);
+            }
+            list.push(best);
+          }
+          return list;
+        };
+        const right = Array.from({ length: 6 }, (_, row) => Array.from({ length: 5 }, (_, col) => along(row, col, true)));
+        const below = Array.from({ length: 5 }, (_, row) => Array.from({ length: 6 }, (_, col) => along(row, col, false)));
+        // Most borders are lines, so this is how strong a line is here.
+        const middles = [...right.flat(), ...below.flat()]
+          .map((list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)]).sort((a, b) => a - b);
+        const strong = middles[Math.floor(middles.length * 0.7)];
+        // The line around the grid is never covered, so it shows best whether
+        // this board has dark lines or light ones.
+        const around = [0, 1, 2, 3, 4, 5].flatMap((i) =>
+          [along(i, -1, true), along(i, 5, true), along(-1, i, false), along(5, i, false)]).flat()
+          .sort((a, b) => a - b);
+        const part = (list) => Math.round((100 * list.filter((v) => v > 0.3 * strong).length) / list.length) / 100;
+        return { strong, outer: around[Math.floor(around.length / 2)], right: right.map((r) => r.map(part)), below: below.map((r) => r.map(part)) };
+      };
+      const [dark, light] = [seen(1), seen(-1)];
+      const { strong, right, below } = dark.outer >= light.outer ? dark : light;
+
+      const d = flat.data;
+      const colours = Array.from({ length: 36 }, (_, i) => {
+        const [x, y] = [pixel((i % 6) + 0.5), pixel(Math.floor(i / 6) + 0.5)];
+        const r = Math.round(cell * 0.18);
+        // The middle value, so a pen line through the square doesn't count.
+        return [0, 1, 2].map((k) => {
+          const values = [];
+          for (let v = y - r; v <= y + r; v++) {
+            for (let u = x - r; u <= x + r; u++) values.push(d[(v * side + u) * 4 + k]);
+          }
+          return values.sort((a, b) => a - b)[values.length >> 1];
+        });
+      });
+      return { strong, borders: { right, below }, colours };
+    },
+
+    /**
      * Looks for a board without printed markers in a grey picture:
      * { dice, seen, surface, sure }
      *   dice     the 4 papers with dots, each with 4 corners in pixels, or null
