@@ -7,6 +7,8 @@ import { ESCAPING } from "./grid.js";
 import { LEVELS } from "./generator.js";
 import { onHistory, clearHistory } from "./history.js";
 import { timeText } from "./player.js";
+import { createMatcher } from "./matcher.js";
+import { load } from "./store.js";
 
 const TITLES = {
   checking: "Checking the saved files",
@@ -42,6 +44,17 @@ export function createSettingsTab(root, settings, offline) {
         <p class="quiet">New puzzles use only these. Tap one to change it: car, truck or not there.</p>
         <div class="garage"></div>
         <p class="quiet" data-part="count"></p>
+      </div>
+      <div class="group">
+        <h2>My board</h2>
+        <p class="quiet">The camera needs a marker near each corner of the board. Print the <a href="print/test-board.pdf" target="_blank" rel="noopener">test board</a>, or <a href="print/corner-markers.pdf" target="_blank" rel="noopener">corner markers</a> for a board you already have.</p>
+        <div class="stepper" data-key="cellCm"><span>One square</span></div>
+        <div class="stepper" data-key="carHeightCm"><span>Car height</span></div>
+        <p class="quiet" data-part="limit"></p>
+        <button type="button" class="wide" data-part="match">Match with camera</button>
+        <p class="quiet" data-part="matched"></p>
+        <div class="more"><button type="button" data-part="printed" hidden>Use the printed board again</button></div>
+        <p class="quiet" data-part="speed"></p>
       </div>
       <div class="group">
         <h2>Playing</h2>
@@ -100,6 +113,79 @@ export function createSettingsTab(root, settings, offline) {
   });
   showCars();
 
+  // --------------------------------------------------------------- my board
+
+  const SIZES = {
+    cellCm: { least: 1.5, most: 8, step: 0.1, name: "square" },
+    carHeightCm: { least: 0, most: 5, step: 0.1, name: "car height" },
+  };
+  const inches = (cm) => `${(cm / 2.54).toFixed(1)} in`;
+  for (const row of root.querySelectorAll(".stepper")) {
+    const { key } = row.dataset;
+    const { least, most, step, name } = SIZES[key];
+    row.insertAdjacentHTML("beforeend", `
+      <button type="button" data-by="-1" aria-label="Smaller ${name}">−</button>
+      <output></output>
+      <button type="button" data-by="1" aria-label="Larger ${name}">+</button>`);
+    const change = (by) => {
+      const value = settings.get().board[key] + by * step;
+      const rounded = Math.round(Math.max(least, Math.min(most, value)) * 10) / 10;
+      settings.set({ board: { ...settings.get().board, [key]: rounded } });
+      showBoard();
+    };
+    // Holding a button keeps changing the number.
+    let timer = 0;
+    const stop = () => clearTimeout(timer);
+    row.addEventListener("pointerdown", (event) => {
+      const by = Number(event.target.closest("button")?.dataset.by);
+      if (!by) return;
+      const again = () => {
+        change(by);
+        timer = setTimeout(again, 90);
+      };
+      timer = setTimeout(again, 450);
+    });
+    for (const type of ["pointerup", "pointerleave", "pointercancel"]) row.addEventListener(type, stop);
+    row.addEventListener("click", (event) => {
+      const by = Number(event.target.closest("button")?.dataset.by);
+      if (by) change(by);
+    });
+  }
+  const matcher = createMatcher({
+    done(markers) {
+      settings.set({ board: { ...settings.get().board, markers } });
+      showBoard();
+    },
+  });
+  part("match").addEventListener("click", () => matcher.open());
+  part("printed").addEventListener("click", () => {
+    settings.set({ board: { ...settings.get().board, markers: null } });
+    showBoard();
+  });
+  function showBoard() {
+    const { board } = settings.get();
+    for (const row of root.querySelectorAll(".stepper")) {
+      const cm = board[row.dataset.key];
+      row.querySelector("output").textContent = `${cm.toFixed(1)} cm (${inches(cm)})`;
+    }
+    const height = board.carHeightCm / board.cellCm;
+    part("limit").textContent = height > 0.8
+      ? "These cars are tall for their squares, so the camera may misread them. Hold the phone straight above the board."
+      : height > 0.45 ? "With cars this tall, hold the phone almost straight above the board." : "";
+    part("limit").hidden = !part("limit").textContent;
+    part("matched").textContent = board.markers
+      ? "The app knows where the markers are on your own board."
+      : "Set up for the printed board. Match once if you use another one.";
+    part("printed").hidden = !board.markers;
+  }
+  showBoard();
+
+  function showSpeed() {
+    const speed = load("scanSpeed", null);
+    part("speed").hidden = !speed;
+    if (speed) part("speed").textContent = `Last scan: ${speed.perSecond} looks a second, ${speed.ms} ms each.`;
+  }
+
   // ---------------------------------------------------------------- history
 
   const table = root.querySelector("table");
@@ -152,4 +238,6 @@ export function createSettingsTab(root, settings, offline) {
     part("version").textContent = state.version ? `Version ${state.version}${checked}` : "";
     part("iphone").hidden = !iphone || standalone || state.status === "unavailable";
   });
+
+  return { setVisible: (on) => on && showSpeed() };
 }

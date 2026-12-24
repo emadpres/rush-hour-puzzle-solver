@@ -5,8 +5,11 @@ import { nextUnused } from "./game.js";
 import { PALETTE } from "./palette.js";
 import { createBoard } from "./board-view.js";
 import { createPlayer } from "./player.js";
-import { createSheet, button, plural } from "./sheet.js";
+import { createSheet, button, more, plural } from "./sheet.js";
 import { findSolution } from "./worker-client.js";
+import { createScanner, toCanvas } from "./scanner.js";
+import { angleLimit } from "./guide.js";
+import { PRINTED_MARKERS } from "./geometry.js";
 import { load, save } from "./store.js";
 
 const EXAMPLE = ["AA...B", "C..D.B", "CRRD.B", "C..D..", "E...FF", "E.GGG."];
@@ -25,6 +28,10 @@ export function createSolveTab(root, settings) {
   let undo = [];
   let message = null; // overrides the usual text once
   let busy = false;
+  let scanning = false;
+  let advice = null; // what the scanner said last
+  let photo = null; // canvas of the board from above, never saved
+  let visible = false;
 
   const commands = {
     undoEdit() {
@@ -60,6 +67,7 @@ export function createSolveTab(root, settings) {
           editing = false;
           message = null;
           palette.hidden = true;
+          showPhoto(null);
           player.start(asked, result.moves);
           return;
         }
@@ -74,6 +82,22 @@ export function createSolveTab(root, settings) {
     },
     fresh() {
       openEditor([]);
+    },
+    scan() {
+      scanning = true;
+      render();
+      scanner.start();
+    },
+    byHand() {
+      stopScanning();
+      render();
+    },
+    takeNow() {
+      scanner.take();
+    },
+    hidePhoto() {
+      showPhoto(null);
+      render();
     },
   };
 
@@ -99,6 +123,47 @@ export function createSolveTab(root, settings) {
     },
     onMove: (move) => player.onMove(move),
   });
+
+  const cameraView = document.createElement("div");
+  cameraView.hidden = true;
+  sheet.board.after(cameraView);
+  const height = () => {
+    const { carHeightCm, cellCm } = settings.get().board;
+    return carHeightCm / cellCm;
+  };
+  const scanner = createScanner(cameraView, {
+    markers: () => settings.get().board.markers ?? PRINTED_MARKERS,
+    guide: () => ({ limit: angleLimit(height()) }),
+    height,
+    onAdvice(next) {
+      advice = next;
+      render();
+    },
+    onPhoto(flat) {
+      stopScanning();
+      edit([]);
+      colour = ESCAPING;
+      showPhoto(toCanvas(flat));
+      message = "Got it! Now trace each car: choose its colour and drag along it.";
+      render();
+    },
+    onProblem(text) {
+      stopScanning();
+      message = text;
+      render();
+    },
+  });
+
+  function stopScanning() {
+    scanning = false;
+    advice = null;
+    scanner.stop();
+  }
+
+  function showPhoto(canvas) {
+    photo = canvas;
+    board.setPhoto(canvas);
+  }
 
   const player = createPlayer({
     board, sheet, settings,
@@ -129,6 +194,7 @@ export function createSolveTab(root, settings) {
 
   function openEditor(next) {
     player.stop();
+    showPhoto(null);
     editing = true;
     cars = next;
     undo = [];
@@ -142,6 +208,17 @@ export function createSolveTab(root, settings) {
   }
 
   function render() {
+    sheet.board.hidden = scanning;
+    cameraView.hidden = !scanning;
+    if (scanning) {
+      palette.hidden = true;
+      sheet.show(advice?.text ?? "", "The app takes the photo by itself.", [
+        button("byHand", "Enter by hand"),
+        button("takeNow", "Take it now", { off: !advice?.canTake }),
+      ]);
+      return;
+    }
+
     const { problems } = parseGrid(toGrid(cars));
     const problem = problems[0];
     const already = !problem && isSolved(cars);
@@ -156,18 +233,27 @@ export function createSolveTab(root, settings) {
     }
 
     let text = message;
-    if (!text && cars.length === 0) text = "Copy your board: choose a colour, then drag over 2 or 3 squares.";
+    if (!text && cars.length === 0) text = "Copy your board with the camera, or choose a colour and drag over 2 or 3 squares.";
     if (!text && problem) text = PROBLEMS[problem.code] ?? "Something on this board isn't right.";
     if (!text && already) text = "The red car is already at the exit.";
     if (!text) text = `${plural(cars.length, "car")} on the board. Is that all of them?`;
 
-    sheet.show(text, cars.length ? "Tap a car to remove it." : "", [
-      button("undoEdit", "Undo", { off: undo.length === 0 }),
-      cars.length ? button("clear", "Clear") : button("example", "Example"),
-      button("solve", busy ? "Thinking…" : "Solve it", {
-        main: true, off: busy || already || cars.length === 0 || problems.length > 0,
-      }),
-    ]);
+    const canSolve = !busy && !already && cars.length > 0 && problems.length === 0;
+    const quiet = [button("scan", photo ? "New photo" : "Use the camera")];
+    if (photo) quiet.push(button("hidePhoto", "Hide photo"));
+    sheet.show(text, cars.length ? "Tap a car to remove it." : "",
+      cars.length || photo
+        ? [
+            button("undoEdit", "Undo", { off: undo.length === 0 }),
+            button("clear", "Clear", { off: cars.length === 0 }),
+            button("solve", busy ? "Thinking…" : "Solve it", { main: true, off: !canSolve }),
+            more(...quiet),
+          ]
+        : [
+            button("example", "Example"),
+            button("scan", "Use the camera", { main: true }),
+            undo.length ? more(button("undoEdit", "Undo")) : "",
+          ]);
     keep();
   }
 
@@ -198,6 +284,12 @@ export function createSolveTab(root, settings) {
 
   return {
     refresh: () => (editing ? render() : player.refresh()),
-    setVisible: (on) => player.setVisible(on),
+    setVisible(on) {
+      player.setVisible(on);
+      // The camera is only on while it is being looked at.
+      if (scanning && visible && !on) scanner.stop();
+      if (scanning && !visible && on) scanner.start();
+      visible = on;
+    },
   };
 }

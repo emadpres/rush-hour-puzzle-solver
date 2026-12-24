@@ -5,7 +5,9 @@ the app and get hints, one step at a time, until the red car can drive out.
 Everything runs on the phone, offline after the first load.
 
 Finished so far: the solver, entering a board by hand, hints, offline use, and
-new puzzles at four levels. Still to come: the camera, and reading the cars.
+new puzzles at four levels, and the camera: it finds the board, says how to hold
+the phone and takes the photo, which you then trace. Still to come: reading the
+cars from the photo.
 
 ## Run it on a computer
 
@@ -26,6 +28,12 @@ there, open http://localhost:8000/?offline
 3. After a minute or two the app is at `https://<name>.github.io/<repository>/`.
 
 On a free GitHub plan the repository has to be public.
+
+## The camera
+
+It works only on `https://` or on localhost. Print `print/test-board.pdf` at
+100%, or put the markers from `print/corner-markers.pdf` on another board and
+use "Match with camera" in Settings. No picture ever leaves the phone.
 
 ## Publish a change
 
@@ -50,9 +58,13 @@ would stay on the old version.
 | `generator.js` | Makes puzzles and scores their difficulty. No browser code |
 | `puzzle-maker.js`, `starters.js` | Keep puzzles ready; the first few ship with the app |
 | `worker-client.js`, `puzzle-worker.js` | Run the solver and generator in Web Workers |
+| `scanner.js`, `camera.js`, `guide.js` | Live camera view, advice and automatic photo |
+| `vision.js`, `vision-worker.js`, `vision-client.js` | Find the board with OpenCV, in a Web Worker |
+| `matcher.js`, `geometry.js` | "Match with camera" for other boards |
+| `lib/opencv.js` | OpenCV.js 5.0.0, from `@techstark/opencv-js` 5.0.0-release.1 |
 | `offline.js`, `sw.js`, `version.json` | Offline copy, status and "Reload everything" |
 | `store.js`, `history.js` | Remember the board, settings and finished puzzles on the phone |
-| `tools/release.mjs`, `tools/starters.mjs` | Write the release and the first puzzles |
+| `tools/` | Write the release, the first puzzles and the printable PDFs |
 
 ## How difficulty is scored
 
@@ -61,3 +73,4 @@ car has to be used again, and up to about 10 when few of the possible moves
 help. The levels and their limits are at the top of `generator.js`.
 
 The font is Overpass, under the SIL Open Font License (`fonts/LICENSE.txt`).
+OpenCV is under the Apache License 2.0 (`lib/LICENSE.txt`).

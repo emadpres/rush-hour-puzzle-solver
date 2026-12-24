@@ -8,7 +8,13 @@ import { createPuzzleMaker } from "./puzzle-maker.js";
 import { DEFAULT_CARS } from "./palette.js";
 import { load, save } from "./store.js";
 
-const DEFAULTS = { showEverything: true, cars: DEFAULT_CARS };
+const DEFAULTS = {
+  showEverything: true,
+  cars: DEFAULT_CARS,
+  // Sizes of the printed A4 board. `markers` is null for that board, or what
+  // "Match with camera" measured on another one.
+  board: { cellCm: 2.5, carHeightCm: 1, markers: null },
+};
 let values = { ...DEFAULTS, ...load("settings", {}) };
 const settings = {
   get: () => values,
@@ -29,7 +35,7 @@ const offline = startOffline();
 const maker = createPuzzleMaker(settings);
 const solveTab = createSolveTab(document.getElementById("tab-solve"), settings);
 const puzzleTab = createPuzzleTab(document.getElementById("tab-new"), settings, maker);
-createSettingsTab(document.getElementById("tab-settings"), settings, offline);
+const settingsTab = createSettingsTab(document.getElementById("tab-settings"), settings, offline);
 
 // ------------------------------------------------------------------- tabs
 
@@ -41,6 +47,7 @@ let open = load("tab", "solve");
 function tellTabs() {
   solveTab.setVisible(open === "solve" && !document.hidden);
   puzzleTab.setVisible(open === "new" && !document.hidden);
+  settingsTab.setVisible(open === "settings" && !document.hidden);
 }
 
 function openTab(name) {

@@ -363,6 +363,16 @@ export function createBoard(root, handlers) {
     }
   });
 
+  /** Shows a canvas under the squares, or nothing with null. */
+  function setPhoto(canvas) {
+    lot.querySelector(".shot")?.remove();
+    lot.classList.toggle("has-photo", canvas !== null);
+    if (canvas) {
+      canvas.classList.add("shot");
+      lot.prepend(canvas);
+    }
+  }
+
   setMode("watch");
-  return { setCars, setMode, setMarks, driveOut, cancel: cancelGesture };
+  return { setCars, setMode, setMarks, setPhoto, driveOut, cancel: cancelGesture };
 }

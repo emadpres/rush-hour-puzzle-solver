@@ -31,8 +31,10 @@ const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
 export function currentFiles() {
   // The page itself is saved under "./", the address the Home Screen opens.
-  return Object.fromEntries(appFiles().map((path) =>
-    [path === "index.html" ? "./" : path, sha256(readFileSync(join(ROOT, path)))]));
+  return Object.fromEntries(appFiles().map((path) => {
+    const data = readFileSync(join(ROOT, path));
+    return [path === "index.html" ? "./" : path, { sha256: sha256(data), bytes: data.length }];
+  }));
 }
 
 const MARKS = /\/\* release:start \*\/[\s\S]*?\/\* release:end \*\//;
@@ -64,7 +66,7 @@ export function changedSinceRelease() {
   const before = publishedRelease().files;
   const now = currentFiles();
   return [...new Set([...Object.keys(before), ...Object.keys(now)])]
-    .filter((path) => before[path] !== now[path]);
+    .filter((path) => before[path]?.sha256 !== now[path]?.sha256);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
