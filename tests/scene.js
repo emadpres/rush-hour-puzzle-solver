@@ -81,7 +81,7 @@ export function takePhoto(cv, {
     right.map((v, i) => v * Math.cos(s) + down[i] * Math.sin(s)),
     down.map((v, i) => v * Math.cos(s) - right[i] * Math.sin(s)),
   ];
-  const longSide = (width * 16) / 9;
+  const longSide = (Math.min(width, tall) * 16) / 9;
   const focal = zoom * longSide;
   const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
   const see = ([x, y, z]) => {

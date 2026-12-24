@@ -8,7 +8,9 @@
 // picture, and together they tell how the surface lies.
 //
 // Positions on the surface are in squares, like in geometry.js. On a table
-// without a board the same 6 x 6 grid is simply imagined there.
+// without a board the same 6 x 6 grid is simply imagined there. How the table
+// lies is first taken from the motion sensor, and then worked out from the
+// pictures themselves while the camera moves, together with the lens.
 
 /* exported createTracker */
 function createTracker(cv, findMarkers) {
@@ -17,10 +19,20 @@ function createTracker(cv, findMarkers) {
   const CELLS = [7, 9]; // points are spread over this many parts of the picture
   const FIND_MARKERS_EVERY = 10; // pictures
   const REFILL_EVERY = 12;
+  const USUAL_LENS = 0.8; // fits most phones and tablets
+  const MOST_VIEWS = 24;
+  const IDEAS = 5;
+  // How far off the first idea of the table may be, in radians.
+  const [GUESSED, SENSED, TRUSTED] = [0.6, 0.15, 0.03];
 
   let before = null; // the last picture, in grey
-  let points = []; // { on: [x, y] on the surface, at: [x, y] in the picture, fixed }
-  let surface = null; // homography from the surface to the picture
+  // { on, at, fixed }: `at` is where a point is in the picture now. `on` is
+  // where it is on the board, or for a table where it was in the first picture.
+  let points = [];
+  let surface = null; // homography from `on` to `at`
+  let table = null; // see "how the table lies"
+  let views = []; // the surface from clearly different sides
+  let lens = USUAL_LENS; // focal length divided by the longer side of the frame
   let kind = null; // "markers" or "table"
   let count = 0;
 
@@ -56,19 +68,24 @@ function createTracker(cv, findMarkers) {
   const length = (a) => Math.hypot(...a);
   const unit = (a) => a.map((v) => v / length(a));
 
-  // The lens is not known. 0.8 of the longer side fits a typical phone.
-  const lensOf = (picture) => {
-    const f = 0.8 * (picture.longSide ?? Math.max(picture.width, picture.height));
+  const lensOf = (picture, strength = lens) => {
+    const f = strength * (picture.longSide ?? Math.max(picture.width, picture.height));
     return [f, 0, picture.width / 2, 0, f, picture.height / 2, 0, 0, 1];
   };
 
   function forget() {
     before?.delete();
     before = null;
+    letGo();
+    count = 0;
+  }
+
+  function letGo() {
     points = [];
     surface = null;
     kind = null;
-    count = 0;
+    table = null;
+    views = [];
   }
 
   // ------------------------------------------------------ following points
@@ -180,41 +197,231 @@ function createTracker(cv, findMarkers) {
 
   // --------------------------------------------------------------- placing
 
-  /**
-   * Imagines the board on the table in the middle of the picture. `up` is the
-   * way up as the camera sees it: x right, y down, z away from the camera.
-   */
-  function placeOnTable(use, grey, picture, up) {
-    const lens = lensOf(picture);
-    // Too flat a view would put the board far away.
-    if (up[2] > -0.35) return false;
+  /** The board on a table with this way up, in the middle of the picture. */
+  function lay(up, strength, picture) {
     const right = unit([1, 0, 0].map((v, i) => v - up[i] * up[0]));
     const towards = cross(right, up); // down the board, to the person
-    const away = (lens[0] * 8) / (0.8 * picture.width); // the board fills 80% of the width
+    const f = lensOf(picture, strength);
+    const away = (f[0] * 8) / (0.8 * Math.min(picture.width, picture.height)); // fills 80% of it
     const origin = [0, 0, away].map((v, i) => v - 3 * right[i] - 3 * towards[i]);
-    surface = multiply(lens, [
-      right[0], towards[0], origin[0], right[1], towards[1], origin[1], right[2], towards[2], origin[2]]);
-    points = [];
-    kind = "table";
-    addSpots(use, grey);
-    if (points.length < FEWEST * 1.5) {
-      surface = null;
-      kind = null;
-      points = [];
-      return false;
-    }
-    return true;
+    return [
+      right[0], towards[0], origin[0], right[1], towards[1], origin[1], right[2], towards[2], origin[2]];
   }
 
   /**
+   * Imagines the board on the table in the middle of the picture. `up` is the
+   * way up as the camera sees it: x right, y down, z away from the camera.
+   * `sensed` says whether that was measured, or is only a usual way to look.
+   */
+  function placeOnTable(use, grey, picture, up, sensed) {
+    letGo();
+    surface = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    addSpots(use, grey);
+    if (points.length < FEWEST * 1.5) {
+      letGo();
+      return;
+    }
+    kind = "table";
+    const from = up[2] < -0.35 ? up : USUAL_UP;
+    table = {
+      first: from, up: from, shown: from,
+      lens, shownLens: lens, spread: 90, picture: { ...picture, data: null },
+      doubt: sensed && from === up ? SENSED : GUESSED, // of the first idea
+      ideas: [], settled: false, turning: false,
+    };
+  }
+
+  const USUAL_UP = unit([0, -0.5, -0.87]);
+
+  // ---------------------------------------------------- how the table lies
+
+  // A square on the table must look like a real square, turned in space, from
+  // every side. With the wrong way up or the wrong lens that doesn't work out,
+  // so the best answer is the one where it works out in all views.
+
+  /** How badly the squares are off: two numbers for each view. */
+  function misfit(maps, board) {
+    return maps.flatMap((map) => {
+      const m = board ? multiply(map, board) : map;
+      const a = [m[0], m[3], m[6]];
+      const b = [m[1], m[4], m[7]];
+      const [aa, bb] = [a, b].map((v) => v[0] ** 2 + v[1] ** 2 + v[2] ** 2);
+      const ab = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      return [(aa - bb) / (aa + bb), (2 * ab) / (aa + bb)];
+    });
+  }
+
+  const between = (a, b) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])));
+
+  // Turns `up` a little, sideways and forwards.
+  function lean(up, sideways, forwards) {
+    const right = unit([1, 0, 0].map((v, i) => v - up[i] * up[0]));
+    const towards = cross(right, up);
+    return unit(up.map((v, i) => v + right[i] * sideways + towards[i] * forwards));
+  }
+
+  /**
+   * Improves a guess { up, lens } step by step (Gauss-Newton). `up` is null on
+   * a board, where only the lens is unknown.
+   */
+  function improve(guess, picture) {
+    const NOISE = 0.012; // how far a good answer is still off
+    const errors = ({ up, lens: strength }) => {
+      const k = lensOf(picture, strength);
+      const back = invert(k);
+      const maps = views.map((view) => (up ? multiply(multiply(back, view), k) : multiply(back, view)));
+      const list = misfit(maps, up && lay(up, strength, picture))
+        .map((e) => (Math.abs(e) > 0.1 ? Math.sign(e) * Math.sqrt(0.1 * Math.abs(e)) : e));
+      // What we believed before the first picture, as a weak pull.
+      list.push((NOISE * Math.log(strength / USUAL_LENS)) / 0.15);
+      // A sensor is about right or totally wrong, so being far off costs
+      // hardly more than being a bit off.
+      if (up) list.push(NOISE * Math.sqrt(Math.log(1 + (between(up, table.first) / table.doubt) ** 2)));
+      return list;
+    };
+    const change = ({ up, lens: strength }, d) => (up
+      ? { up: lean(up, d[1], d[2]), lens: strength * Math.exp(d[0]) }
+      : { up: null, lens: strength * Math.exp(d[0]) });
+    const size = guess.up ? 3 : 1;
+    const total = (list) => list.reduce((sum, e) => sum + e * e, 0);
+
+    let now = guess;
+    let list = errors(now);
+    let cost = total(list);
+    let damping = 1e-3;
+    let normal = null;
+    for (let round = 0; round < 12; round++) {
+      const slopes = Array.from({ length: size }, (_, i) => {
+        const d = [0, 0, 0];
+        d[i] = 1e-4;
+        const moved = errors(change(now, d));
+        return moved.map((e, j) => (e - list[j]) / 1e-4);
+      });
+      normal = slopes.map((a) => slopes.map((b) => a.reduce((sum, v, j) => sum + v * b[j], 0)));
+      const pull = slopes.map((a) => -a.reduce((sum, v, j) => sum + v * list[j], 0));
+      const step = solveSmall(normal.map((row, i) => row.map((v, j) => (i === j ? v * (1 + damping) + 1e-9 : v))), pull);
+      if (!step) break;
+      const length_ = length(step);
+      const next = change(now, step.map((v) => v * Math.min(1, 0.5 / length_)));
+      const nextList = errors(next);
+      const nextCost = total(nextList);
+      const fine = nextCost < cost && next.lens > 0.4 && next.lens < 1.6 && (!next.up || next.up[2] < -0.2);
+      if (fine) {
+        const small = cost - nextCost < cost * 1e-4;
+        [now, list, cost] = [next, nextList, nextCost];
+        damping = Math.max(1e-6, damping / 5);
+        if (small) break;
+      } else {
+        damping *= 8;
+        if (damping > 1e5) break;
+      }
+    }
+    // How sure the way up is, in degrees, from how sharp the minimum is.
+    let spread = 90;
+    if (guess.up && normal) {
+      const noise = Math.max(NOISE, Math.sqrt(cost / list.length));
+      const parts = [1, 2].map((i) => solveSmall(normal, [0, 1, 2].map((j) => (i === j ? 1 : 0)))?.[i] ?? Infinity);
+      spread = Math.min(90, (noise * Math.sqrt(Math.max(...parts)) * 180) / Math.PI);
+    }
+    return { ...now, cost, spread };
+  }
+
+  /** Solves a small set of equations, or returns null. */
+  function solveSmall(matrix, right) {
+    const n = right.length;
+    const rows = matrix.map((row, i) => [...row, right[i]]);
+    for (let col = 0; col < n; col++) {
+      let pivot = col;
+      for (let row = col + 1; row < n; row++) {
+        if (Math.abs(rows[row][col]) > Math.abs(rows[pivot][col])) pivot = row;
+      }
+      if (Math.abs(rows[pivot][col]) < 1e-14) return null;
+      [rows[col], rows[pivot]] = [rows[pivot], rows[col]];
+      for (let row = 0; row < n; row++) {
+        if (row === col) continue;
+        const factor = rows[row][col] / rows[col][col];
+        for (let k = col; k <= n; k++) rows[row][k] -= factor * rows[col][k];
+      }
+    }
+    return rows.map((row, i) => row[n] / row[i]);
+  }
+
+  /** Keeps this view if it is from a new side, and then thinks again. */
+  function learn(picture) {
+    // Four spots that are spread over the board, to compare views with.
+    const spots = kind === "markers" ? [[0, 0], [6, 0], [6, 6], [0, 6]]
+      : [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]].map(([x, y]) => [x * picture.width, y * picture.height]);
+    const shape = (view) => spots.map((spot) => project(view, spot));
+    const now = shape(surface);
+    // Shifting the picture alone teaches nothing, so ignore that part.
+    const middle = (list) => [0, 1].map((k) => list.reduce((sum, p) => sum + p[k], 0) / 4);
+    const apart = (list) => {
+      const [m, o] = [middle(now), middle(list)];
+      return Math.max(...now.map((p, i) =>
+        Math.hypot(p[0] - m[0] - list[i][0] + o[0], p[1] - m[1] - list[i][1] + o[1])));
+    };
+    if (views.length > 0 && Math.min(...views.map((view) => apart(shape(view)))) < picture.width * 0.025) return;
+    views.push(surface);
+    if (views.length > MOST_VIEWS) views.splice(1 + Math.floor((count * 7) % (MOST_VIEWS - 1)), 1);
+    if (views.length < 3) return;
+
+    if (kind === "markers") {
+      lens = improve({ up: null, lens }, picture).lens;
+      return;
+    }
+    // Start from several sides, so it can't get stuck on a wrong one.
+    const starts = table.settled ? [table.up] : [table.up, table.first, USUAL_UP, unit([0, -0.15, -1]), unit([0, -0.9, -0.6]),
+      unit([-0.6, -0.4, -0.8]), unit([0.6, -0.4, -0.8])];
+    const best = starts.map((up) => improve({ up, lens: table.lens }, picture))
+      .reduce((a, b) => (b.cost < a.cost * 0.98 ? b : a));
+    table.up = best.up;
+    table.lens = best.lens;
+    // Only as sure as the last few ideas agree.
+    table.ideas = [...table.ideas.slice(1 - IDEAS), best.up];
+    // A motion sensor is either right or totally wrong. So when the pictures
+    // roughly say the same, it can be trusted more.
+    if (table.doubt === SENSED && best.spread < 12 && between(best.up, table.first) < 0.12) table.doubt = TRUSTED;
+    const doubt = table.ideas.length < (table.doubt === TRUSTED ? 2 : IDEAS) ? 90
+      : (Math.max(...table.ideas.map((up) => between(up, best.up))) * 180) / Math.PI;
+    table.spread = Math.max(best.spread, doubt);
+    if (table.spread < (table.doubt === TRUSTED ? 5 : 3)) table.settled = true;
+  }
+
+  /**
+   * Lets the drawn board turn to what was learned. Quickly at first. Once the
+   * angle is settled the board must lie still, so then it only turns when it is
+   * clearly off, and so slowly that nobody sees it.
+   */
+  function turn() {
+    const off = (between(table.shown, table.up) * 180) / Math.PI;
+    if (table.settled) {
+      if (!table.calm && off < 0.5) table.calm = true;
+      if (off > 3) table.turning = true;
+      if (off < 1) table.turning = false;
+      if (table.calm && !table.turning) return;
+    }
+    const part = table.calm ? 0.015 : 0.25;
+    table.shown = unit(table.shown.map((v, i) => v + (table.up[i] - v) * part));
+    table.shownLens += (table.lens - table.shownLens) * part;
+  }
+
+  // ---------------------------------------------------------------- drawing
+
+  /**
    * A 3 x 4 matrix from (x, y, height, 1) to parts of the picture. The surface
-   * itself is exact, only the height uses the guessed lens. The third row is
-   * the distance from the camera, in squares.
+   * itself is exact, only the height uses the lens. The third row is the
+   * distance from the camera, in squares.
    */
   function solidView(picture) {
-    const lens = lensOf(picture);
-    const [f, , cx, , , cy] = lens;
-    const m = multiply(invert(lens), surface);
+    let k = lensOf(picture);
+    let map = surface;
+    if (table) {
+      turn();
+      k = lensOf(picture, table.shownLens);
+      map = multiply(surface, multiply(k, lay(table.shown, table.shownLens, table.picture)));
+    }
+    const [f, , cx, , , cy] = k;
+    const m = multiply(invert(k), map);
     let a = [m[0], m[3], m[6]];
     let b = [m[1], m[4], m[7]];
     let c = [m[2], m[5], m[8]];
@@ -232,13 +439,17 @@ function createTracker(cv, findMarkers) {
     forget,
     /**
      * picture: { data, width, height, longSide }, 4 bytes per pixel
-     * options: { markers, up }
+     * options: { markers, up, sensed }
      *   markers  where they are on the board, or null to ignore markers
      *   up       place the board on the table now, see placeOnTable
      *
-     * Returns { view, kind, points }. `view` is null when nothing is followed.
+     * Returns { view, kind, points, lens, settled, spread, corrected }
+     *   view       null when nothing is followed
+     *   settled    whether it knows how the table lies
+     *   spread     how sure it is about that, in degrees: small is sure
+     *   corrected  how far the first idea of the table was off, in degrees
      */
-    step(picture, { markers = null, up = null } = {}) {
+    step(picture, { markers = null, up = null, sensed = true } = {}) {
       return tidily((use) => {
         const colour = use(new cv.Mat(picture.height, picture.width, cv.CV_8UC4));
         colour.data.set(picture.data);
@@ -252,23 +463,26 @@ function createTracker(cv, findMarkers) {
           useMarkers(findMarkers(use, grey, markers), markers);
 
         if (up && kind !== "markers") {
-          placeOnTable(use, grey, picture, up);
+          placeOnTable(use, grey, picture, up, sensed);
         } else if (kind) {
           const next = fit(use);
           if (next) surface = next;
-          else {
-            surface = null;
-            kind = null;
-            points = [];
-          }
+          else letGo();
           if (kind === "markers" && seen && points.filter((p) => p.fixed).length >= 11) addCrossings(grey);
           if (kind === "table" && (count % REFILL_EVERY === 0 || points.length < MOST / 2)) addSpots(use, grey);
+          if (kind && count % 3 === 0) learn(picture);
         }
 
         before?.delete();
         before = grey;
         count++;
-        return { view: surface && solidView(picture), kind, points: points.length };
+        return {
+          view: surface && solidView(picture), kind, points: points.length,
+          lens: table?.lens ?? lens,
+          settled: table?.settled ?? true,
+          spread: table?.spread ?? 0,
+          corrected: table ? (between(table.first, table.up) * 180) / Math.PI : 0,
+        };
       });
     },
   };

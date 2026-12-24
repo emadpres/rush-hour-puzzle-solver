@@ -17,9 +17,11 @@ import { load, save } from "./store.js";
 
 const PUZZLE = parseGrid(["AA...B", "C..D.B", "CRRD.B", "C..D..", "E...FF", "E.GGG."]).cars;
 const FILM_SHAPE = 1.25; // height divided by width
-const TABLE_SHAPE = 1.55; // taller, to show more of the table
+// The table fills the screen, whichever way it is held.
+const tableShape = () => (window.innerWidth > window.innerHeight ? 0.75 : 1.55);
 const WIDTHS = [432, 324]; // of the picture that is followed, in pixels
 const GOOD = 20; // pictures a second
+const TRUST = 3500; // milliseconds after which the motion sensor alone will do
 
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const middleOf = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] ?? 0;
@@ -165,10 +167,10 @@ export function createMagicView() {
    * Runs until the session changes. Two pictures may be on their way at once:
    * one being followed in the worker, one being prepared here.
    *
-   * how: { shape, width, markers(), scene(), onPicture(answer, stats, placed), up() }
+   * how: { width, shape(), markers(), scene(), onPicture(answer, stats, placed), place() }
    */
   function run(mine, how) {
-    dialog.querySelector(".camera").style.setProperty("--shape", how.shape);
+    const box = dialog.querySelector(".camera");
     const stats = { times: [], pictures: 0, began: 0, lost: 0, grab: [], points: [], width: how.width };
     let onTheWay = 0;
     let latest = null;
@@ -177,13 +179,16 @@ export function createMagicView() {
       if (mine !== session) return;
       if (onTheWay < 2 && video.videoWidth) {
         const started = performance.now();
-        const picture = source.grab(how.shape, stats.width);
+        const shape = how.shape();
+        if (box.style.getPropertyValue("--shape") !== String(shape)) box.style.setProperty("--shape", shape);
+        // As many pixels either way: `width` is that of an upright picture.
+        const picture = source.grab(shape, Math.round(stats.width * (shape < 1 ? 1 / shape : 1)));
         if (picture) {
-          const kept = scene.keep(video, how.shape);
+          const kept = scene.keep(video, shape);
           stats.grab.push(performance.now() - started);
           onTheWay++;
-          const up = how.up?.() ?? null;
-          follow(picture, { markers: how.markers(), up }).then((answer) => {
+          const place = how.place?.() ?? {};
+          follow(picture, { markers: how.markers(), ...place }).then((answer) => {
             onTheWay--;
             if (mine !== session) return;
             const now = performance.now();
@@ -193,7 +198,7 @@ export function createMagicView() {
             stats.points.push(answer.points);
             if (latest?.view && !answer.view) stats.lost++;
             latest = { ...answer, kept };
-            how.onPicture(answer, stats, up !== null);
+            how.onPicture(answer, stats, Boolean(place.up));
             stats.perSecond = stats.pictures > 1
               ? ((stats.pictures - 1) * 1000) / (now - stats.began) : 0;
           }, () => { onTheWay--; });
@@ -236,7 +241,7 @@ export function createMagicView() {
     bubble.style.opacity = line.shown;
   }
 
-  function keepResult(name, stats, seconds) {
+  function keepResult(name, stats, seconds, extra = "") {
     const perSecond = Math.round(stats.perSecond * 10) / 10;
     const title = name === "film" ? "Speed check" : "On my table";
     results = {
@@ -245,7 +250,8 @@ export function createMagicView() {
         short: `${title}: ${perSecond} pictures a second.`,
         long: `${title}: ${perSecond} pictures/s, ${middleOf(stats.times).toFixed(0)} ms to follow, ` +
           `${middleOf(stats.grab).toFixed(0)} ms to grab, width ${stats.width}, ` +
-          `${middleOf(stats.points)} points, lost ${stats.lost} times in ${Math.round(seconds)} s`,
+          `${middleOf(stats.points)} points, lost ${stats.lost} times in ${Math.round(seconds)} s` +
+          `${extra ? `, ${extra}` : ""}`,
         perSecond,
       },
     };
@@ -323,7 +329,7 @@ export function createMagicView() {
     };
 
     const stats = run(mine, {
-      shape: FILM_SHAPE,
+      shape: () => FILM_SHAPE,
       width,
       markers: () => PRINTED_MARKERS,
       scene: () => filmScene(video.currentTime),
@@ -367,40 +373,64 @@ export function createMagicView() {
     if (mine !== session) return camera.close();
     source = camera;
 
-    let placedAt = null;
-    let act = null;
+    let foundAt = null; // when it first held on to this table
+    let act = null; // the puzzle, once the app knows how the table lies
+    let actFrom = 0;
+    let sensed = false; // whether the motion sensor gave the first idea
     let failed = false;
-    let good = null; // measured from the moment the puzzle stands on the table
+    let good = null; // measured from the moment it first holds on
+    let about = ""; // for the test results
     const began = performance.now();
 
     const stats = run(mine, {
-      shape: TABLE_SHAPE,
+      shape: tableShape,
       width: load("magicWidth", WIDTHS[0]),
       markers: () => PRINTED_MARKERS,
-      up() {
-        if (!place) return null;
+      place() {
+        if (!place) return {};
         place = null;
-        return gravity.up() ?? [0, -0.26, -0.97]; // a usual way to hold it
+        foundAt = null;
+        act = null;
+        const up = gravity.up();
+        sensed = up !== null;
+        return { up: up ?? [0, -0.5, -0.87], sensed };
       },
-      scene: () => (act ? act((performance.now() - placedAt) / 1000) : { cars: [], line: null }),
+      scene() {
+        const now = performance.now();
+        if (act) return act((now - actFrom) / 1000);
+        return { cars: [], line: null, lines: 0.65 + 0.3 * Math.sin(now / 180) };
+      },
       onPicture(answer, s, tried) {
+        const now = performance.now();
         if (tried) failed = !answer.view;
-        if (answer.view && placedAt === null) {
-          placedAt = performance.now();
-          act = tableScene();
-          good = { pictures: s.pictures, at: performance.now() };
-          s.lost = 0;
-        }
-        if (!answer.view && placedAt !== null) {
-          placedAt = null;
+        if (!answer.view) {
+          foundAt = null;
           act = null;
+        } else {
+          if (foundAt === null) {
+            foundAt = now;
+            if (!good) {
+              good = { pictures: s.pictures, at: now };
+              Object.assign(s, { lost: 0, times: [], points: [] });
+            }
+          }
+          if (!act && (answer.settled || (sensed && now - foundAt > TRUST))) {
+            act = tableScene();
+            actFrom = now;
+          }
+          about = `sure to ${answer.spread.toFixed(1)} degrees, first idea ${answer.corrected.toFixed(0)} degrees off, ` +
+            `lens ${answer.lens.toFixed(2)}, camera ${video.videoWidth}x${video.videoHeight}, ${gravity.describe()}`;
         }
-        const speed = good && performance.now() - good.at > 1500
-          ? `${Math.round(((s.pictures - good.pictures) * 1000) / (performance.now() - good.at))} pictures a second. ` : "";
-        if (placedAt !== null) {
+
+        const speed = good && now - good.at > 1500
+          ? `${Math.round(((s.pictures - good.pictures) * 1000) / (now - good.at))} pictures a second. ` : "";
+        if (act) {
           show("Walk around it, go closer, look from the side!",
             `${speed}${answer.kind === "markers" ? "Holding on to the board." : `Holding on to ${answer.points} points.`}`,
             [["finish", "Finish"], ...(answer.kind === "table" ? [["again", "Place again", true]] : [])]);
+        } else if (answer.view) {
+          show("Now move slowly to one side, and back.",
+            "That shows the app how the table lies. The grid should lie flat on it.", [["finish", "Finish"]]);
         } else if (failed) {
           show("I can't hold on to this table.",
             "Put a magazine, a newspaper or a few small things there, look down at them, and tap again.",
@@ -414,17 +444,16 @@ export function createMagicView() {
 
     actionsLater.finish = () => {
       if (good && stats.pictures > good.pictures + 10) {
-        const seconds = (performance.now() - good.at) / 1000;
-        stats.perSecond = (stats.pictures - good.pictures) / seconds;
-        keepResult("table", stats, (performance.now() - began) / 1000);
+        stats.perSecond = ((stats.pictures - good.pictures) * 1000) / (performance.now() - good.at);
+        keepResult("table", stats, (performance.now() - began) / 1000, about);
       }
       stop();
       menu();
     };
     actionsLater.again = async () => {
-      placedAt = null;
-      act = null;
       await forget();
+      foundAt = null;
+      act = null;
       place = true;
     };
   }

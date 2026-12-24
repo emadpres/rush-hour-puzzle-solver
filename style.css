@@ -179,6 +179,14 @@ nav button[aria-current] svg { background: var(--paint); color: var(--on-paint);
 .magic .camera canvas { position: absolute; inset: 0; width: 100%; height: 100%; background: #0b0d10 url("film/poster.jpg") center / cover; }
 .magic:not(.on) .camera canvas { visibility: hidden; }
 .magic .camera { background: #0b0d10 url("film/poster.jpg") center / cover; }
+@media (orientation: landscape) {
+  .match[open] { flex-direction: row; }
+  .match .view { flex: 1; display: grid; place-items: center; }
+  .match .camera, .match .photo { width: min(100%, calc((100dvh - 30px) / var(--shape))); }
+  .match .sheet { flex: 0 0 clamp(240px, 27vw, 340px); border-radius: 22px 0 0 22px; }
+  .match .actions { flex-direction: column; }
+  .match .actions > button { flex: none; width: 100%; }
+}
 .bubble {
   position: absolute; left: 0; top: 0; margin: 0; padding: 9px 14px 6px; border-radius: 14px; max-width: 86%;
   background: #fff; color: #14213a; font-size: 17px; font-weight: 800; line-height: 1.2; white-space: nowrap; pointer-events: none;

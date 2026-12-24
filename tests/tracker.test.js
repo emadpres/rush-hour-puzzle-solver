@@ -88,9 +88,10 @@ test("puts the board on a table without markers and stays there", () => {
   const random = randomNumbers(8);
   const table = paperTable(random);
   let placed = null;
+  let calm = 0; // pictures since it knew how the table lies
   for (let i = 0; i < 150; i++) {
     const photo = spoil(takePhoto(cv, { ...table, ...held(i / 30) }), random);
-    const { view, kind } = tracker.step(photo, { markers: PRINTED_MARKERS, up: i === 2 ? photo.up : null });
+    const { view, kind, settled } = tracker.step(photo, { markers: PRINTED_MARKERS, up: i === 2 ? photo.up : null });
     if (i < 2) {
       assert.equal(view, null);
       continue;
@@ -103,14 +104,18 @@ test("puts the board on a table without markers and stays there", () => {
       assert.ok(a[0] < b[0] && a[1] < d[1], "the first corner is top left");
       assert.ok(far(middle, [WIDTH / 2, TALL / 2]) < 2, "in the middle");
       assert.ok(above[1] < middle[1], "height goes up in the picture");
+    }
+    if (i > 2 && settled) calm++;
+    if (i === 2 || calm === 12) {
       // Remember which real spots the corners were put on.
       placed = CORNERS.map((c) => spotAt(photo, inPicture(view, [...c, 0])));
     }
     CORNERS.forEach((corner, k) => {
       const off = far(inPicture(view, [...corner, 0]), photo.see([...placed[k], 0]));
-      assert.ok(off < 8, `picture ${i}: ${off.toFixed(1)} pixels off`);
+      assert.ok(off < 6, `picture ${i}: ${off.toFixed(1)} pixels off`);
     });
   }
+  assert.ok(calm > 60, `only calm for ${calm} pictures`);
   table.ground.delete();
 });
 
@@ -142,4 +147,52 @@ test("lets go when the picture jumps to something else", () => {
   const nothing = takePhoto(cv, { hide: [0, 1, 2, 3], ...held(0), away: 60 });
   tracker.step(nothing, { markers: PRINTED_MARKERS });
   assert.equal(tracker.step(nothing, { markers: PRINTED_MARKERS }).view, null);
+});
+
+// ------------------------------------------------------- how the table lies
+
+// The angle between the real and the drawn way up, as the camera sees them.
+function degreesOff(view, photo, zoom, width, tall) {
+  const f = zoom * photo.longSide;
+  const [x, y, z] = [view[2] * width, view[6] * tall, view[10]];
+  const up = [(x - (width / 2) * z) / f, (y - (tall / 2) * z) / f, z];
+  const size = Math.hypot(...up);
+  const dot = up.reduce((sum, v, i) => sum + (v / size) * photo.up[i], 0);
+  return (Math.acos(Math.min(1, dot)) * 180) / Math.PI;
+}
+
+test("works out how the table lies, even when the motion sensor is wrong", () => {
+  const ideas = {
+    "held sideways": ([x, y, z]) => [-y, x, z],
+    "no sensor": () => [0, -0.5, -0.87],
+    "right": (up) => up,
+  };
+  const random = randomNumbers(5);
+  const table = paperTable(random);
+  for (const [name, idea] of Object.entries(ideas)) {
+    for (const [zoom, width, tall] of [[0.7, 432, 670], [0.9, 576, 432]]) {
+      const what = `${name}, lens ${zoom}`;
+      tracker.forget();
+      let answer;
+      let calm = 0; // pictures since it knew
+      for (let i = 0; i < 240; i++) {
+        const t = i / 30;
+        const photo = spoil(takePhoto(cv, {
+          ...table, width, tall, zoom, away: 21 * zoom,
+          angle: 52 + 8 * Math.sin(t * 0.9), around: 30 * Math.sin(t * 0.7), spin: 4 * Math.sin(t),
+        }), random);
+        answer = tracker.step(photo, { up: i === 2 ? idea(photo.up) : null, sensed: name !== "no sensor" });
+        if (i < 2) continue;
+        if (i === 2) assert.ok(!answer.settled, "it can't know after one picture");
+        if (answer.settled) calm++;
+        if (calm > 12) {
+          const off = degreesOff(answer.view, photo, zoom, width, tall);
+          assert.ok(off < 8, `${what}, picture ${i}: ${off.toFixed(1)} degrees off`);
+        }
+      }
+      assert.ok(calm > 12, `${what}: only sure to ${answer.spread.toFixed(1)} degrees`);
+      assert.ok(Math.abs(answer.lens - zoom) < 0.12, `${what}: thinks ${answer.lens.toFixed(2)}`);
+    }
+  }
+  table.ground.delete();
 });

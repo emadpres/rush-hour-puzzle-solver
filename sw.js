@@ -10,8 +10,8 @@
 // The block below is written by tools/release.mjs. Don't edit it by hand.
 /* release:start */
 const RELEASE = {
-  "version": "0.6.0",
-  "build": "2d85fb7d5b76",
+  "version": "0.6.1",
+  "build": "78e55f806b2c",
   "files": {
     "app.js": {
       "sha256": "299929feecdd7f6bcb13e83836a91a084111e7c1209c430c5acce2d0ba0a1758",
@@ -62,8 +62,8 @@ const RELEASE = {
       "bytes": 2700
     },
     "gravity.js": {
-      "sha256": "402e72ef3e299aabe226fbd97cc4987be6662bdb486b33ef7ceb7bad089ceb53",
-      "bytes": 1446
+      "sha256": "a478e00310ce21f111ef2d00fa08a5906ca46a6396bd88af6a0ad45cd9e53103",
+      "bytes": 2573
     },
     "grid.js": {
       "sha256": "b14992a402735eade8048d107c1e9215109025ac6bb49a3b4653e304d6d3e4d4",
@@ -110,8 +110,8 @@ const RELEASE = {
       "bytes": 428
     },
     "magic-view.js": {
-      "sha256": "106c23cf6af45f82bb385a84944a689de62f6a8b39a0f7d3333581bf4dd9c2a2",
-      "bytes": 18159
+      "sha256": "d35f99658da19c078c6f5b4fc778c9f3a7b528cc38e40d552a47461f54286fae",
+      "bytes": 19608
     },
     "manifest.webmanifest": {
       "sha256": "3e0c330d18bf227c93a55430db57550ce077d57c9d5865b0e424cde4a2847202",
@@ -150,8 +150,8 @@ const RELEASE = {
       "bytes": 5838
     },
     "scene3d.js": {
-      "sha256": "f18d89d39bbf2ff948e688691f4c5365b2693dfd5a6296f49c9c9635a82f1797",
-      "bytes": 16901
+      "sha256": "7578e2cd6542d8e972b5ff57ae4c6cf97ff51e9c2b9917bf83acea6ec115211b",
+      "bytes": 17628
     },
     "screen-board.html": {
       "sha256": "10951ed62e26ddfcf0ab705a16b14ad6652868cd4de511cda37272b486a231a8",
@@ -182,12 +182,12 @@ const RELEASE = {
       "bytes": 490
     },
     "style.css": {
-      "sha256": "29a2774134394ed6d0152e1b5f995f31d62ecd9337040ebea21ed6dfcd61cfc1",
-      "bytes": 15705
+      "sha256": "4eb2633d092b8bf4aad53c01a32b035f8b1ce4555514599ca0c865e76ea0bdba",
+      "bytes": 16126
     },
     "tracker.js": {
-      "sha256": "7ebf17bc50749500c056cc20a4760e6dc6ae4ed002e95c11d4c94de5a2dc0c06",
-      "bytes": 10780
+      "sha256": "3a9bc69f7d36e9ffab4c481432870e4de614966b8ff619d60610ea1245853631",
+      "bytes": 20672
     },
     "vision-client.js": {
       "sha256": "a1fe04d14be62b9bb8be7f2b8185a8097d0de533e2e43edd39c3bcceb2b147f5",
