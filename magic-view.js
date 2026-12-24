@@ -394,7 +394,7 @@ export function createMagicView() {
         goneAt = null;
         foundAt = null;
         act = null;
-        const up = gravity.up();
+        const up = gravity.up(video.videoWidth > video.videoHeight);
         sensed = up !== null;
         return { up: up ?? [0, -0.5, -0.87], sensed };
       },
@@ -429,7 +429,7 @@ export function createMagicView() {
             act = tableScene();
             actFrom = now;
           }
-          about = `found again ${refound} times, sure to ${answer.spread.toFixed(1)} degrees, first idea ${answer.corrected.toFixed(0)} degrees off, ` +
+          about = `found again ${refound} times, sure to ${answer.spread.toFixed(1)} degrees, pictures say ${answer.corrected.toFixed(0)} degrees off, used ${answer.used.toFixed(0)}, ` +
             `lens ${answer.lens.toFixed(2)}, camera ${video.videoWidth}x${video.videoHeight}, ${gravity.describe()}`;
         }
 

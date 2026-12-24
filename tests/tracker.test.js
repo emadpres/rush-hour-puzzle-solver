@@ -161,11 +161,10 @@ function degreesOff(view, photo, zoom, width, tall) {
   return (Math.acos(Math.min(1, dot)) * 180) / Math.PI;
 }
 
-test("works out how the table lies, even when the motion sensor is wrong", () => {
+test("works out how the table lies without a motion sensor", () => {
   const ideas = {
-    "held sideways": ([x, y, z]) => [-y, x, z],
-    "no sensor": () => [0, -0.5, -0.87],
-    "right": (up) => up,
+    "far off": ([x, y, z]) => [-y, x, z],
+    "a usual guess": () => [0, -0.5, -0.87],
   };
   const random = randomNumbers(5);
   const table = paperTable(random);
@@ -181,7 +180,7 @@ test("works out how the table lies, even when the motion sensor is wrong", () =>
           ...table, width, tall, zoom, away: 21 * zoom,
           angle: 52 + 8 * Math.sin(t * 0.9), around: 30 * Math.sin(t * 0.7), spin: 4 * Math.sin(t),
         }), random);
-        answer = tracker.step(photo, { up: i === 2 ? idea(photo.up) : null, sensed: name !== "no sensor" });
+        answer = tracker.step(photo, { up: i === 2 ? idea(photo.up) : null, sensed: false });
         if (i < 2) continue;
         if (i === 2) assert.ok(!answer.settled, "it can't know after one picture");
         if (answer.settled) calm++;
@@ -193,6 +192,29 @@ test("works out how the table lies, even when the motion sensor is wrong", () =>
       assert.ok(calm > 12, `${what}: only sure to ${answer.spread.toFixed(1)} degrees`);
       assert.ok(Math.abs(answer.lens - zoom) < 0.12, `${what}: thinks ${answer.lens.toFixed(2)}`);
     }
+  }
+  table.ground.delete();
+});
+
+test("believes the motion sensor more than the pictures", () => {
+  const random = randomNumbers(5);
+  const table = paperTable(random);
+  // What the pictures say is right here, so a bent sensor shows who wins.
+  for (const [bend, most] of [[0, 3.5], [0.04, 3.5], [0.7, 0.5]]) {
+    tracker.forget();
+    let answer;
+    for (let i = 0; i < 150; i++) {
+      const t = i / 30;
+      const photo = spoil(takePhoto(cv, {
+        ...table, width: WIDTH, tall: TALL, angle: 52 + 8 * Math.sin(t * 0.9), around: 30 * Math.sin(t * 0.7),
+      }), random);
+      const [x, y, z] = photo.up;
+      const up = [x, y * Math.cos(bend) - z * Math.sin(bend), y * Math.sin(bend) + z * Math.cos(bend)];
+      answer = tracker.step(photo, { up: i === 2 ? up : null });
+      if (i === 2) assert.ok(answer.settled, "no need to wait");
+    }
+    assert.ok(answer.used <= most, `sensor bent ${bend}: used ${answer.used.toFixed(1)} degrees`);
+    if (bend === 0.7) assert.ok(answer.corrected > 25, "but it reports what the pictures say");
   }
   table.ground.delete();
 });

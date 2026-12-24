@@ -36,6 +36,13 @@ test("an iPad held sideways that says its screen isn't turned", () => {
   close(upFromSensor([6.6, 0.1, -7.2], 0), [-0.01, -0.676, -0.737], "iPad, the other way round");
 });
 
+test("on an iPad, the shape of the picture tells how it is held", () => {
+  close(upFromSensor([-7, -0.3, -6.7], 0, true), [-0.031, -0.722, -0.691], "measured on a real one");
+  // The screen is locked upright, but the iPad is held sideways.
+  close(upFromSensor([-7, -0.3, -6.7], 0, false), [0.722, -0.031, -0.691], "locked");
+  close(upFromSensor([0.4, -1, -9.7], 0, false), [-0.041, -0.102, -0.994], "almost straight down");
+});
+
 test("almost straight down, it takes what the browser says", () => {
   close(upFromSensor([0.5, 0.6, 9.75], 0), [0.051, -0.061, -0.997], "0");
   close(upFromSensor([0.5, 0.6, 9.75], 90), [-0.061, -0.051, -0.997], "90");

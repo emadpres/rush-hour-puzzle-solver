@@ -383,8 +383,9 @@ function createTracker(cv, findMarkers) {
     table = {
       first: from, up: from, shown: from,
       lens, shownLens: lens, spread: 90, picture: { ...picture, data: null },
+      sensed: sensed && from === up,
       doubt: sensed && from === up ? SENSED : GUESSED, // of the first idea
-      ideas: [], settled: false, learned: 0, turning: false,
+      ideas: [], settled: sensed && from === up, learned: 0, turning: false,
     };
   }
 
@@ -432,7 +433,7 @@ function createTracker(cv, findMarkers) {
       const list = misfit(maps, up && lay(up, strength, picture))
         .map((e) => (Math.abs(e) > 0.1 ? Math.sign(e) * Math.sqrt(0.1 * Math.abs(e)) : e));
       // What we believed before the first picture, as a weak pull.
-      list.push((NOISE * Math.log(strength / USUAL_LENS)) / 0.15);
+      list.push((NOISE * Math.log(strength / USUAL_LENS)) / 0.1);
       // A sensor is about right or totally wrong, so being far off costs
       // hardly more than being a bit off.
       if (up) list.push(NOISE * Math.sqrt(Math.log(1 + (between(up, table.first) / table.doubt) ** 2)));
@@ -533,7 +534,7 @@ function createTracker(cv, findMarkers) {
     // wrong one.
     const starts = [table.up];
     if (table.settled) table.learned++;
-    else {
+    if (!table.settled || table.learned < 12) {
       const turn = 2 * (views.length % 3);
       starts.push(table.first, OTHER_STARTS[turn], OTHER_STARTS[turn + 1]);
     }
@@ -553,12 +554,27 @@ function createTracker(cv, findMarkers) {
   }
 
   /**
+   * What to believe. A motion sensor knows which way is up, and real tables
+   * are level, so the pictures may only correct it a little. When they say
+   * something very different, they are wrong: on a real iPad they once were
+   * by 50 degrees.
+   */
+  function believed() {
+    if (!table.sensed) return { up: table.up, lens: table.lens };
+    const off = between(table.first, table.up);
+    if (off > 0.2) return { up: table.first, lens: USUAL_LENS };
+    const part = Math.min(1, 0.052 / Math.max(off, 1e-6)); // at most 3 degrees
+    return { up: unit(table.first.map((v, i) => v + (table.up[i] - v) * part)), lens: table.lens };
+  }
+
+  /**
    * Lets the drawn board turn to what was learned. Quickly at first. Once the
    * angle is settled the board must lie still, so then it only turns when it is
    * clearly off, and so slowly that nobody sees it.
    */
   function turn() {
-    const off = (between(table.shown, table.up) * 180) / Math.PI;
+    const { up, lens: strength } = believed();
+    const off = (between(table.shown, up) * 180) / Math.PI;
     if (table.settled) {
       if (!table.calm && off < 0.5) table.calm = true;
       if (off > 3) table.turning = true;
@@ -566,8 +582,8 @@ function createTracker(cv, findMarkers) {
       if (table.calm && !table.turning) return;
     }
     const part = table.calm ? 0.015 : 0.25;
-    table.shown = unit(table.shown.map((v, i) => v + (table.up[i] - v) * part));
-    table.shownLens += (table.lens - table.shownLens) * part;
+    table.shown = unit(table.shown.map((v, i) => v + (up[i] - v) * part));
+    table.shownLens += (strength - table.shownLens) * part;
   }
 
   // ---------------------------------------------------------------- drawing
@@ -608,12 +624,13 @@ function createTracker(cv, findMarkers) {
      *   markers  where they are on the board, or null to ignore markers
      *   up       place the board on the table now, see placeOnTable
      *
-     * Returns { view, kind, missing, points, lens, settled, spread, corrected }
+     * Returns { view, kind, missing, points, lens, settled, spread, corrected, used }
      *   view       null when nothing is followed
      *   missing    whether it is looking for a table that it lost
      *   settled    whether it knows how the table lies
      *   spread     how sure it is about that, in degrees: small is sure
-     *   corrected  how far the first idea of the table was off, in degrees
+     *   corrected  how far off the pictures say the first idea was, in degrees
+     *   used       how much of that was believed, in degrees
      */
     step(picture, { markers = null, up = null, sensed = true } = {}) {
       return tidily((use) => {
@@ -657,6 +674,7 @@ function createTracker(cv, findMarkers) {
           settled: table?.settled ?? true,
           spread: table?.spread ?? 0,
           corrected: table ? (between(table.first, table.up) * 180) / Math.PI : 0,
+          used: table ? (between(table.first, table.shown) * 180) / Math.PI : 0,
         };
       });
     },
