@@ -6,6 +6,7 @@ import { createSettingsTab } from "./settings-tab.js";
 import { startOffline } from "./offline.js";
 import { createPuzzleMaker } from "./puzzle-maker.js";
 import { createVoices } from "./voices.js";
+import { createMagicView } from "./magic-view.js";
 import { DEFAULT_CARS } from "./palette.js";
 import { load, save } from "./store.js";
 
@@ -39,9 +40,15 @@ const settings = {
 const offline = startOffline();
 const maker = createPuzzleMaker(settings);
 const voices = createVoices(settings);
-const solveTab = createSolveTab(document.getElementById("tab-solve"), settings, voices);
-const puzzleTab = createPuzzleTab(document.getElementById("tab-new"), settings, voices, maker);
-const settingsTab = createSettingsTab(document.getElementById("tab-settings"), settings, voices, offline);
+let magicView = null;
+/** Opens the magic window: for a game on the real board, or the tests. */
+function magic(game = null) {
+  magicView ??= createMagicView(voices, settings);
+  magicView.open(game);
+}
+const solveTab = createSolveTab(document.getElementById("tab-solve"), settings, voices, magic);
+const puzzleTab = createPuzzleTab(document.getElementById("tab-new"), settings, voices, magic, maker);
+const settingsTab = createSettingsTab(document.getElementById("tab-settings"), settings, voices, magic, offline);
 
 // ------------------------------------------------------------ sound on top
 

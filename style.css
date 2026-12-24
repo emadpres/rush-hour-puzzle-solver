@@ -212,6 +212,7 @@ nav button[aria-current] svg { background: var(--paint); color: var(--on-paint);
 }
 .bubble::after { content: ""; position: absolute; left: calc(50% + var(--tip, 0px)); top: 100%; margin-left: -9px; border: solid transparent; border-width: 11px 9px 0; border-top-color: #fff; }
 
+.camera .bubble { box-shadow: 0 3px 12px rgb(0 0 0 / .45), 0 0 0 1px rgb(0 0 0 / .08); }
 .board { position: relative; }
 .board .bubble { transform: translate(-50%, calc(-100% - 6px)); z-index: 5; pointer-events: none; animation: speak 180ms cubic-bezier(.3, 1.4, .5, 1); box-shadow: 0 3px 10px rgb(0 0 0 / .3); }
 .board .bubble.under { transform: translate(-50%, 6px); }

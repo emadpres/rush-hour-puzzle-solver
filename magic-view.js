@@ -1,11 +1,16 @@
-// The magic window, early test. Two things to try, both without a real board:
+// The magic window: the camera picture with 3D cars in it.
+//
+//   on a real board  hints for the game that is being played, see magic-board.js
+//
+// And two things to try without a board:
 //
 //   "Speed check"  plays a short film instead of the camera, to measure how
 //                  fast this phone follows a board
 //   "On my table"  puts a 3D puzzle on any table with something on it
 
 import { openCamera, CameraProblem } from "./camera.js";
-import { startVision, follow, forget } from "./vision-client.js";
+import { startVision, follow, forget, report } from "./vision-client.js";
+import { createMagicBoard } from "./magic-board.js";
 import { createScene, project, BOARD_HEIGHT } from "./scene3d.js";
 import { createGravity } from "./gravity.js";
 import { PRINTED_MARKERS } from "./geometry.js";
@@ -108,10 +113,10 @@ function tableScene() {
 
 // ------------------------------------------------------------------ the view
 
-export function createMagicView(voices) {
+export function createMagicView(voices, settings) {
   const dialog = document.createElement("dialog");
   dialog.className = "match magic";
-  dialog.setAttribute("aria-label", "Magic window, early test");
+  dialog.setAttribute("aria-label", "Magic window");
   dialog.innerHTML = `
     <div class="view">
       <div class="camera" style="--shape:${FILM_SHAPE}">
@@ -169,6 +174,7 @@ export function createMagicView(voices) {
    * one being followed in the worker, one being prepared here.
    *
    * how: { width, shape(), markers(), scene(), onPicture(answer, stats, placed), place() }
+   * place() gives more options for tracker.js, see step() there.
    */
   function run(mine, how) {
     const box = dialog.querySelector(".camera");
@@ -197,7 +203,8 @@ export function createMagicView(voices) {
             stats.pictures++;
             stats.times.push(answer.ms);
             stats.points.push(answer.points);
-            if (latest?.view && !answer.view) stats.lost++;
+            if (answer.view) stats.placing = false;
+            if (latest?.view && !answer.view && !stats.placing) stats.lost++;
             latest = { ...answer, kept };
             how.onPicture(answer, stats, Boolean(place.up));
             stats.perSecond = stats.pictures > 1
@@ -268,13 +275,13 @@ export function createMagicView(voices) {
     return perSecond;
   }
 
-  async function prepare(mine) {
-    show("Getting ready…", "", [["back", "Back"]]);
+  async function prepare(mine, way = "back") {
+    show("Getting ready…", "", [[way, "Back"]]);
     dialog.classList.add("on");
     try {
       scene ??= createScene(canvas);
     } catch {
-      if (mine === session) fail("This phone can't draw in 3D here.");
+      if (mine === session) fail("This phone can't draw in 3D here.", way);
       return false;
     }
     try {
@@ -282,17 +289,17 @@ export function createMagicView(voices) {
       await forget();
     } catch {
       if (mine === session) {
-        fail("The camera part of the app isn't on this phone yet. Go online, then tap Reload everything in Settings.");
+        fail("The camera part of the app isn't on this phone yet. Go online, then tap Reload everything in Settings.", way);
       }
       return false;
     }
     return mine === session;
   }
 
-  function fail(text) {
+  function fail(text, way = "back") {
     stop();
     dialog.classList.remove("on");
-    show(text, "", [["back", "Back", true]]);
+    show(text, "", [[way, "Back", true]]);
   }
 
   function stop() {
@@ -305,6 +312,8 @@ export function createMagicView(voices) {
     bubble.hidden = true;
     speaking = null;
     voices.stop();
+    awake?.release().catch(() => {});
+    awake = null;
   }
 
   // ------------------------------------------------------------ speed check
@@ -467,7 +476,10 @@ export function createMagicView(voices) {
       },
     });
 
-    actionsLater.finish = () => {
+    actionsLater.finish = async () => {
+      const sides = await report().catch(() => null);
+      if (mine !== session) return;
+      if (sides) about += `, sides ${JSON.stringify(sides)}`;
       if (good && stats.pictures > good.pictures + 10) {
         stats.perSecond = ((stats.pictures - good.pictures) * 1000) / (performance.now() - good.at);
         keepResult("table", stats, (performance.now() - began) / 1000, about);
@@ -476,6 +488,7 @@ export function createMagicView(voices) {
       menu();
     };
     actionsLater.again = async () => {
+      stats.placing = true; // not lost, but put away
       await forget();
       goneAt = null;
       foundAt = null;
@@ -484,6 +497,57 @@ export function createMagicView(voices) {
     };
   }
   const actionsLater = {};
+
+  // ----------------------------------------------------------- a real board
+
+  let awake = null;
+  async function stayAwake() {
+    try {
+      awake = await navigator.wakeLock?.request("screen");
+    } catch {
+      // The screen may go dark, that's all.
+    }
+  }
+
+  async function board(game) {
+    stop();
+    const mine = ++session;
+    if (!(await prepare(mine, "close"))) return;
+    let camera;
+    try {
+      video.onended = null;
+      video.removeAttribute("src");
+      camera = await openCamera(video);
+    } catch (error) {
+      if (mine === session) {
+        fail(error instanceof CameraProblem ? error.message : "The camera didn't start. Please try again.", "close");
+      }
+      return;
+    }
+    if (mine !== session) return camera.close();
+    source = camera;
+    stayAwake();
+
+    const { markers, papers } = settings.get().board;
+    const magic = createMagicBoard(game, { talk: settings.get().talk.on });
+    run(mine, {
+      shape: tableShape,
+      width: load("magicWidth", WIDTHS[0]),
+      markers: () => markers ?? PRINTED_MARKERS,
+      place: () => ({ board: true, papers: papers ?? null, read: magic.wantsCars(performance.now()) }),
+      scene: () => magic.scene(performance.now()),
+      onPicture(answer) {
+        const now = performance.now();
+        magic.see(answer, now);
+        const { say: text, note: small, moved } = magic.texts(answer, now);
+        show(text, small, [
+          ["close", game.won() ? "Finish" : "Back", game.won()],
+          ...(moved ? [["moved", "I moved it", true]] : []),
+        ]);
+      },
+    });
+    actionsLater.moved = () => magic.moved(performance.now());
+  }
 
   // ---------------------------------------------------------------- buttons
 
@@ -506,6 +570,7 @@ export function createMagicView(voices) {
     place: () => { place = true; },
     again: () => actionsLater.again(),
     finish: () => actionsLater.finish(),
+    moved: () => actionsLater.moved(),
     back() {
       stop();
       menu();
@@ -515,22 +580,40 @@ export function createMagicView(voices) {
       dialog.close();
     },
   };
+  let playing = null; // the game on the real board
+  dialog.addEventListener("close", () => {
+    stop();
+    const game = playing;
+    playing = null;
+    game?.leave();
+  });
   actions.addEventListener("click", (event) => {
     const button = event.target.closest("button");
     if (button) commands[button.dataset.do]();
   });
   dialog.addEventListener("cancel", stop);
   document.addEventListener("visibilitychange", () => {
-    if (dialog.open && document.hidden && source) {
+    if (!dialog.open) return;
+    if (playing) {
+      if (document.hidden) stop();
+      else board(playing);
+    } else if (document.hidden && source) {
       stop();
       menu();
     }
   });
 
   return {
-    open() {
+    /** `game` is forMagic from player.js, or null for the things to try. */
+    open(game = null) {
       dialog.showModal();
-      menu();
+      playing = game;
+      if (game) {
+        game.enter();
+        board(game);
+      } else {
+        menu();
+      }
     },
   };
 }

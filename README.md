@@ -50,9 +50,15 @@ sound is on. The voice is the phone's own (`speechSynthesis`), or 14 sentences
 that somebody records in Settings, in any language. Recordings stay on the
 phone, in IndexedDB. The sentences are in `lines.js`.
 
-## The magic window (early test)
+## The magic window
 
-In Settings, under "Magic window". "Speed check" plays a short film and measures
+While playing, tap "Magic window": the next car lights up on the real board, and
+a 3D copy shows where it goes. The app sees by itself when a car was moved. It
+follows the grid from picture to picture (`tracker.js`), reads the cars three
+times a second (`car-reader.js`), and only believes a change that stays the same
+while no hand is in the way (`watcher.js`).
+
+To try things without a board, see "Magic window" in Settings. "Speed check" plays a short film and measures
 how fast the phone follows a board. "On my table" puts a 3D puzzle on any table
 that has something with a pattern on it. "Copy results" gives the numbers.
 
@@ -84,6 +90,7 @@ would stay on the old version.
 | `tracker.js`, `gravity.js` | Follow a board, or any table, from picture to picture |
 | `magic-view.js`, `scene3d.js`, `lines.js` | The magic window with 3D cars; what the cars say and how they sound |
 | `paper.js` | Find a board drawn with a pen, or four papers with dots around a board |
+| `magic-board.js`, `watcher.js` | The magic window on a real board: what to show and say, and which car was moved |
 | `car-reader.js` | Work out the cars from the grid lines they cover. No browser code |
 | `corner-editor.js` | Four dots to drag onto the corners of the grid in a photo |
 | `drawing-guide.js` | Shows how to draw a board |

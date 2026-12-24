@@ -9,7 +9,6 @@ import { onHistory, clearHistory } from "./history.js";
 import { timeText } from "./player.js";
 import { plural } from "./sheet.js";
 import { createMatcher } from "./matcher.js";
-import { createMagicView } from "./magic-view.js";
 import { createDrawingGuide } from "./drawing-guide.js";
 import { characterOf } from "./lines.js";
 import { TO_RECORD } from "./voices.js";
@@ -31,7 +30,7 @@ const EXPLAIN = {
   incomplete: "Some files are missing. Connect to the internet and tap Reload everything.",
 };
 
-export function createSettingsTab(root, settings, voices, offline) {
+export function createSettingsTab(root, settings, voices, magic, offline) {
   root.classList.add("settings");
   root.innerHTML = `
     <div class="sheet">
@@ -63,7 +62,7 @@ export function createSettingsTab(root, settings, voices, offline) {
       </div>
       <div class="group">
         <h2>Magic window</h2>
-        <p class="quiet">An early test. See a 3D puzzle on your own table, and check how fast this phone is. You don't need the board.</p>
+        <p class="quiet">While you play, tap Magic window under the board: the hints then appear on your real board. Here you can see a 3D puzzle on any table, and check how fast this phone is.</p>
         <button type="button" class="wide" data-part="magic">Try the magic window</button>
       </div>
       <div class="group">
@@ -289,11 +288,7 @@ export function createSettingsTab(root, settings, voices, offline) {
     guide ??= createDrawingGuide();
     guide.open();
   });
-  let magic = null;
-  part("magic").addEventListener("click", () => {
-    magic ??= createMagicView(voices);
-    magic.open();
-  });
+  part("magic").addEventListener("click", () => magic());
   part("printed").addEventListener("click", () => {
     settings.set({ board: { ...settings.get().board, markers: null } });
     showBoard();

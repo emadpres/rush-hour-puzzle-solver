@@ -61,13 +61,21 @@ export function compare(known, seen) {
 export function createWatcher(cars) {
   let known = cars;
   let last = null; // { key, since, times }
+  let good = -Infinity; // when the board last looked like we think it is
+  let started = null;
 
   return {
     know(next) {
       known = next;
       last = null;
+      started = null;
     },
+    /** How long the board has not looked like we think it is. */
+    puzzled: (now) => (started === null ? 0 : now - Math.max(good, started)),
+    /** Whether it was seen the way we think it is. */
+    agrees: () => good > -Infinity,
     see({ cars: seen, doubtful, unsure }, now) {
+      started ??= now;
       // A hand over the board, or a car between two squares.
       if (unsure || doubtful.length > 0) {
         last = null;
@@ -80,6 +88,7 @@ export function createWatcher(cars) {
       }
       last.times++;
       const change = compare(known, seen);
+      if (change.type === "same") good = now;
       if (change.type === "same" || change.type === "unclear") return null;
       const wait = change.type === "move" ? CALM : SURE;
       if (last.times < 3 || now - last.since < wait) return null;

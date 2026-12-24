@@ -174,6 +174,12 @@ const FLAT = {
         float out_ = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
         float a = alpha * (1.0 - smoothstep(-soft, soft, out_));
         gl_FragColor = vec4(0.0, 0.0, 0.0, a);
+      } else if (kind > 2.5) {
+        // A glowing frame around the squares of a real car.
+        vec2 d = abs(p - (area.xy + area.zw) * 0.5) - half_ + 0.16;
+        float off = abs(length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - 0.16);
+        float a = max(1.0 - smoothstep(0.03, 0.06, off), 0.5 * exp(-off * 9.0)) * alpha;
+        gl_FragColor = vec4(1.0, 0.81, 0.14, 1.0) * a;
       } else if (kind > 1.5) {
         // The guide on a bare table: yellow lines on see-through blue.
         float inside = step(-0.05, p.x) * step(p.x, 6.05) * step(-0.05, p.y) * step(p.y, 6.05);
@@ -347,9 +353,10 @@ export function createScene(canvas) {
      * Draws a kept picture and, when `view` is not null, things on it:
      *   board   0 to 1, how far the board has popped up, or null for none
      *   lines   0 to 1, how clearly a bare grid lies on the table
+     *   frames  [{ car, alpha }] glowing frames on the squares of real cars
      *   cars    [{ id, len, row, col, horizontal, lift, alpha, glow, eyes }]
      */
-    draw(kept, view, { board = null, lines = 0, cars = [] } = {}) {
+    draw(kept, view, { board = null, lines = 0, frames = [], cars = [] } = {}) {
       resize();
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clearColor(0, 0, 0, 1);
@@ -378,6 +385,20 @@ export function createScene(canvas) {
         setView(flat, view);
         gl.depthMask(false);
         drawFlat({ kind: 2, area: [-0.2, -0.2, 6.2, 6.2], height: 0.002, alpha: lines });
+        gl.depthMask(true);
+      }
+
+      if (frames.length > 0) {
+        flat.use();
+        setView(flat, view);
+        gl.depthMask(false);
+        for (const { car, alpha } of frames) {
+          const [wide, tall] = car.horizontal ? [car.len, 1] : [1, car.len];
+          drawFlat({
+            kind: 3, height: 0.004, alpha, half: [wide / 2 - 0.02, tall / 2 - 0.02],
+            area: [car.col - 0.3, car.row - 0.3, car.col + wide + 0.3, car.row + tall + 0.3],
+          });
+        }
         gl.depthMask(true);
       }
 

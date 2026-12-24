@@ -25,7 +25,7 @@ const PROBLEMS = {
   "escaping-car-vertical": "The red car must point towards the exit.",
 };
 
-export function createSolveTab(root, settings, voices) {
+export function createSolveTab(root, settings, voices, magic) {
   let editing = true;
   let cars = [];
   let colour = ESCAPING;
@@ -234,7 +234,7 @@ export function createSolveTab(root, settings, voices) {
   }
 
   const player = createPlayer({
-    board, sheet, settings, voices,
+    board, sheet, settings, voices, magic,
     leave: { do: "change", label: "Change board" },
     next: { do: "fresh", label: "New board" },
     changed: keep,

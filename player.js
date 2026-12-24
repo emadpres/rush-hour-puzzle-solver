@@ -23,6 +23,7 @@ export function timeText(ms) {
 /**
  * options: {
  *   board, sheet, settings, voices
+ *   magic(game)            opens the magic window for the real board
  *   leave: { do, label }   quiet button while playing
  *   next:  { do, label }   main button after winning
  *   changed(state)         called whenever something should be saved
@@ -30,7 +31,7 @@ export function timeText(ms) {
  * }
  * The returned `commands` belong in the tab's list of commands.
  */
-export function createPlayer({ board, sheet, settings, voices, leave, next, changed, won }) {
+export function createPlayer({ board, sheet, settings, voices, magic, leave, next, changed, won }) {
   let phase = "play";
   let game = null;
   let demo = null;
@@ -78,7 +79,10 @@ export function createPlayer({ board, sheet, settings, voices, leave, next, chan
   let waiting = 0;
   let nudges = 0; // how often a car spoke by itself since the last move
 
+  let elsewhere = false; // the magic window talks instead
+
   function say(moment, id, more) {
+    if (elsewhere) return;
     const car = settings.get().talk.on && game?.cars.find((c) => c.id === id);
     const line = car && talker.next(moment, more);
     if (!line) return;
@@ -97,7 +101,7 @@ export function createPlayer({ board, sheet, settings, voices, leave, next, chan
   function waitForChild(fresh = false) {
     if (fresh) nudges = 0;
     clearTimeout(waiting);
-    if (!visible || phase !== "play" || nudges >= 2) return;
+    if (!visible || elsewhere || phase !== "play" || nudges >= 2) return;
     waiting = setTimeout(() => {
       if (busy || !game?.plan?.length) return;
       nudges++;
@@ -200,6 +204,7 @@ export function createPlayer({ board, sheet, settings, voices, leave, next, chan
       render();
     },
     demoAgain: startDemo,
+    magic: () => magic(forMagic),
     myTurn() {
       clearTimeout(timer);
       demo = null;
@@ -279,7 +284,7 @@ export function createPlayer({ board, sheet, settings, voices, leave, next, chan
           game.hint === 2 ? button("hint", "Show me") : button("showAgain", "Show again"),
           button("moved", "I moved it", { main: true }),
         ];
-    const quiet = [button(leave.do, leave.label)];
+    const quiet = [button(leave.do, leave.label), button("magic", "Magic window")];
     if (settings.get().showEverything) quiet.push(button("showAll", "Show everything"));
     sheet.show(texts[game.hint], notes[game.hint], [...buttons, more(...quiet)]);
   }
@@ -318,8 +323,43 @@ export function createPlayer({ board, sheet, settings, voices, leave, next, chan
       [button("again", "Play again"), button(next.do, next.label, { main: true })]);
   }
 
+  /** What the magic window needs to know and do, see magic-board.js. */
+  const forMagic = {
+    cars: () => game.cars,
+    /** The next move, or null while thinking or when there is no way out. */
+    step: () => game.plan?.[0] ?? null,
+    thinking: () => busy,
+    won: () => phase === "won",
+    call: (car) => nameOf(car),
+    howTo,
+    move(step) {
+      // It showed the move, so that was a hint.
+      const next = game.plan?.[0];
+      const shown = next?.id === step.id && game.hint === 0;
+      play(makeMove(shown ? { ...game, hintsUsed: game.hintsUsed + 1 } : game, step));
+    },
+    /** The real board looks different from what we thought. */
+    replace(cars) {
+      play({
+        ...game, cars, plan: null, hint: 0,
+        past: [...game.past, { cars: game.cars, plan: game.plan }],
+      });
+    },
+    enter() {
+      hush();
+      elsewhere = true;
+    },
+    leave() {
+      elsewhere = false;
+      if (!game) return;
+      render({ animate: false });
+      waitForChild(true);
+    },
+  };
+
   return {
     commands,
+    forMagic,
     onMove: move,
     /** `plain` is for real cars without colours, see callCar(). */
     start(cars, solution, { plain: without = false } = {}) {
