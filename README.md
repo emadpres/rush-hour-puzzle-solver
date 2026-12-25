@@ -14,7 +14,8 @@ and `tests/six.test.js` makes sure that its answers never change.
 The camera counts the squares by itself and looks for a drawn arrow next to the
 grid. Without an arrow it takes the row of the last board of that size, or the
 one in the middle. In the app, tap next to a row to move the exit there, or
-change the size in Settings under "My board". New puzzles have that size too.
+change the size in Settings under "My board" or right on the New puzzle page.
+Boards above 8 x 8 need more trucks for the hard levels; one button does that.
 
 ## Run it on a computer
 
@@ -55,7 +56,9 @@ at that.
 The car of a hint opens its eyes and says it in a bubble, and out loud when the
 sound is on. The voice is the phone's own (`speechSynthesis`), or 14 sentences
 that somebody records in Settings, in any language. Recordings stay on the
-phone, in IndexedDB. The sentences are in `lines.js`.
+phone, in IndexedDB. The app listens in two ways at once, with Web Audio and with
+`MediaRecorder`, because neither works on every phone. On iPhones it sets
+`navigator.audioSession.type`, or recordings would be mute in silent mode. The sentences are in `lines.js`.
 
 ## The magic window
 

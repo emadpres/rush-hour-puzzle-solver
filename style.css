@@ -280,7 +280,8 @@ button:disabled { cursor: default; }
 .takes .done span::before { content: "✓ "; color: var(--good); font-weight: 800; }
 .takes button { min-height: 40px; padding: 4px 12px 1px; border-radius: 11px; background: var(--press); font-size: 15px; }
 .takes button:disabled { opacity: .4; }
-.takes .live { background: #d8362f; color: #fff; font-weight: 800; }
+.takes .live { background: #d8362f; color: #fff; font-weight: 800; box-shadow: 0 0 0 calc(var(--level, 0) * 9px) rgb(216 54 47 / .35); }
+.takes p { grid-column: 1 / -1; margin: -2px 0 9px; }
 table { width: 100%; border-collapse: collapse; font-size: 15px; }
 th { color: var(--soft); font-weight: 600; }
 th, td { padding: 8px 0 6px; text-align: right; border-bottom: 1px solid var(--line); }
@@ -290,6 +291,7 @@ th:first-child, td:first-child { text-align: left; }
 .stepper output { text-align: center; font-size: 16px; }
 .sizes { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; font-size: 16px; }
 .sizes:empty { display: none; }
+@media (max-width: 350px) { .sizes { grid-template-columns: 1fr; } }
 .sizes .stepper { grid-template-columns: 1fr 40px 22px 40px; }
 a { color: inherit; text-underline-offset: 3px; }
 .switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; cursor: pointer; }

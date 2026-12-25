@@ -2,8 +2,7 @@
 // boards the app can't find by itself.
 
 import { cornersOf, fourPoints, apply, isConvex } from "./geometry.js";
-import { changeShape } from "./grid.js";
-import { createStepper } from "./stepper.js";
+import { createSizeSteppers } from "./stepper.js";
 import { toCanvas, SHAPE } from "./scanner.js";
 
 const LENS = 116; // size of the magnifying glass, in CSS pixels
@@ -110,20 +109,14 @@ export function createCornerEditor(view, { picture, grid = null, shape, steppers
       moveTo(i, corners[i][0] + step[0], corners[i][1] + step[1]);
     });
   });
-  steppers.innerHTML = `
-    <div class="stepper" data-key="rows"><span>Rows</span></div>
-    <div class="stepper" data-key="cols"><span>Columns</span></div>`;
-  for (const row of steppers.children) {
-    const { key } = row.dataset;
-    const show = createStepper(row, {
-      name: row.textContent, text: () => shape[key],
-      change(by) {
-        shape = changeShape(shape, key, by);
-        show();
-        draw();
-      },
-    });
-  }
+  const showSize = createSizeSteppers(steppers, {
+    shape: () => shape,
+    change(next) {
+      shape = next;
+      showSize();
+      draw();
+    },
+  });
   draw();
   return { grid: () => corners.map(([x, y]) => [x / width, y / height]), shape: () => shape };
 }

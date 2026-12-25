@@ -4,7 +4,7 @@ import { SENTENCES, createTalker, bothHints, characterOf, textOf } from "../line
 import { callCar } from "../game.js";
 import { parseGrid } from "../grid.js";
 import { PALETTE } from "../palette.js";
-import { spokenPart, TO_RECORD } from "../voices.js";
+import { spokenPart, tidy, TO_RECORD } from "../voices.js";
 import { SAMPLE } from "./boards.js";
 
 test("never says the same thing twice in a row", () => {
@@ -72,4 +72,19 @@ test("recordings lose the silence around the words", () => {
   assert.ok(from + length >= 1.9 && from + length < 2.1, `ends at ${from + length}`);
   assert.deepEqual(spokenPart(new Float32Array(rate), rate), [0, 1], "nothing to cut in silence");
   assert.equal(TO_RECORD.length, 14);
+});
+
+test("a recording is cut to what was said, and quiet ones are made louder", () => {
+  const rate = 24000;
+  const speak = (loud) => Float32Array.from({ length: 3 * rate }, (_, i) =>
+    (i > rate && i < 2 * rate ? loud * Math.sin(i / 9) : 0.0004 * Math.sin(i * 7)));
+  for (const loud of [0.9, 0.1, 0.01]) {
+    const kept = tidy({ samples: speak(loud), rate });
+    assert.ok(kept.samples instanceof Int16Array);
+    assert.ok(Math.abs(Math.max(...kept.samples) / 32767 - 0.8) < 0.01, `loud enough, from ${loud}`);
+    const seconds = kept.samples.length / rate;
+    assert.ok(seconds > 0.99 && seconds < 1.3, `${seconds} seconds`);
+  }
+  assert.equal(tidy({ samples: speak(0.001), rate }), null, "nobody said anything");
+  assert.equal(tidy({ samples: new Float32Array(rate), rate }), null);
 });

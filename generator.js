@@ -29,8 +29,9 @@ export function levelOf({ score, moves }) {
 // Very open boards take long to search and rarely make good puzzles.
 const MOST_LAYOUTS = 5000;
 
-// For boards of more than 7 x 7, see rateQuickly().
+// For boards of more than 7 x 7, see isOpen() and rateQuickly().
 const BIG = 49; // squares
+const FREEDOM = 10; // more than this is nearly always too much to explore
 const QUICK = 100000; // layouts
 const HELPFUL = 0.9; // log2 of how many moves usually help
 const MOST_CHOICE = 6; // most cars on a big board have nothing to do with the way out
@@ -271,6 +272,23 @@ function scatter(cars, wanted, count, { rows, cols, exit }, random) {
   return placed;
 }
 
+/** A quick look at how much room the cars have, before exploring a big board. */
+function isOpen(cars, { rows, cols }) {
+  const board = new Uint8Array(rows * cols);
+  const cell = (car, along) => (car.horizontal ? car.row * cols + along : along * cols + car.col);
+  const start = (car) => (car.horizontal ? car.col : car.row);
+  for (const car of cars) for (let i = 0; i < car.len; i++) board[cell(car, start(car) + i)] = 1;
+  let freedom = 0;
+  for (const car of cars) {
+    const end = car.horizontal ? cols : rows;
+    let slides = 0;
+    for (let at = start(car) - 1; at >= 0 && !board[cell(car, at)]; at--) slides++;
+    for (let at = start(car) + car.len; at < end && !board[cell(car, at)]; at++) slides++;
+    freedom += Math.log2(1 + slides);
+  }
+  return freedom > FREEDOM;
+}
+
 /**
  * Leaves out cars that never move and make no difference, so the real board
  * is quicker to set up.
@@ -333,9 +351,12 @@ export function makePuzzles(owned, wanted, {
       best = null;
       stuck = 0;
     }
-    const map = explore(cars, MOST_LAYOUTS, shape);
+    // On a big board most tries leave the cars far too much room. Those only
+    // give short puzzles.
+    const big = shape.rows * shape.cols > BIG;
+    const map = big && isOpen(cars, shape) ? null : explore(cars, MOST_LAYOUTS, shape);
     if (!map) {
-      if (shape.rows * shape.cols > BIG) judge(cars, rateQuickly(cars, shape));
+      if (big && level.moves < 8) judge(cars, rateQuickly(cars, shape));
       continue;
     }
 

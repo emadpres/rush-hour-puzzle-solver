@@ -10,12 +10,12 @@
 // The block below is written by tools/release.mjs. Don't edit it by hand.
 /* release:start */
 const RELEASE = {
-  "version": "0.10.0",
-  "build": "dcf69be107c6",
+  "version": "0.11.0",
+  "build": "fb3a7d72e134",
   "files": {
     "app.js": {
-      "sha256": "456cbb9a2dffd9a961346533a3a54350a81fb3e000ab181c0ea53eaab4b7db85",
-      "bytes": 4846
+      "sha256": "22373390b325a74e7eb162a499cf4024a0d8e808aa3eaebbc4dab70734c53cab",
+      "bytes": 4881
     },
     "board-view.js": {
       "sha256": "bc18204ecb311fc485baa0661e6d48f39e0ce387bf4fa86c6ffb651ca38885c4",
@@ -34,8 +34,8 @@ const RELEASE = {
       "bytes": 10091
     },
     "corner-editor.js": {
-      "sha256": "f8dad22a81ac6c57efd197f635fa6ae651d1fbbb2657d8e68575ffa8baefeaa4",
-      "bytes": 7116
+      "sha256": "bf223e851eece3507036033efbd8e28b04f6de37894e370c0fc4d9bca3c86ab4",
+      "bytes": 6796
     },
     "drawing-guide.js": {
       "sha256": "153733732aac761b04076619752770cacde7185dd5b55ccfe5df7bc1b327dd47",
@@ -66,8 +66,8 @@ const RELEASE = {
       "bytes": 4956
     },
     "generator.js": {
-      "sha256": "b49c68819e60c54632708274e6c6a01496569dc3cb5d5e8bf65dbd28672a6e0c",
-      "bytes": 14184
+      "sha256": "46bbdc5b35188ed1e968ca69b9c9f3efe1a802054e96febe78617edd15f87703",
+      "bytes": 15241
     },
     "geometry.js": {
       "sha256": "a57e48015a2b6d289164795177e66a3b6f79f3e624d7a96ed70c99fab3f9c8fc",
@@ -154,12 +154,12 @@ const RELEASE = {
       "bytes": 12857
     },
     "puzzle-maker.js": {
-      "sha256": "068676e8b456866ed4c2b40ffcd6b14b2040e9ded2a509e57b7527dfe2126a00",
-      "bytes": 3314
+      "sha256": "1a5bb782450c170f06a12e94afb0caa7a01ea1d265929fe35b16481bc9b45768",
+      "bytes": 5592
     },
     "puzzle-tab.js": {
-      "sha256": "54645b92bda6f3067bbd6c59d61d724f103156364a6344564f35aaef22551ed6",
-      "bytes": 4541
+      "sha256": "339a2080fa68fecd8e9b26e34efefd4d60f91115d7c588821d71c2bf9807ee1b",
+      "bytes": 6137
     },
     "puzzle-worker.js": {
       "sha256": "e44dfca80029b33ea601579163f54fee7a992934d26cb8f77e743d746ab5249c",
@@ -178,8 +178,8 @@ const RELEASE = {
       "bytes": 3099
     },
     "settings-tab.js": {
-      "sha256": "99b41fc9da8ebe5dc033b4ae00026e4bf2fe8e6014b26cf63899d12ce1515edc",
-      "bytes": 17046
+      "sha256": "6f3373cc43aa57c17576b16ef0bf1385a9aa51350206517cd9b935484f1bb404",
+      "bytes": 17973
     },
     "sheet.js": {
       "sha256": "c1e514ec599802e5be585761861676dc0453e351237ad30883f162d1c76f1c9e",
@@ -198,16 +198,16 @@ const RELEASE = {
       "bytes": 7984
     },
     "stepper.js": {
-      "sha256": "83fee40fa65f9fe0f4c98aaec408a57c5246827e03155aedf1f55c50bf9d5360",
-      "bytes": 1209
+      "sha256": "c2f844d095e72bc167c2de99dc6b45ed1dabd874c54b8ad7897df8cb7c5be911",
+      "bytes": 1981
     },
     "store.js": {
       "sha256": "927d7d1ddcce99f55cbf9e0057ae89b183fd2b8f7346ca2df36abd64228ee5e9",
       "bytes": 490
     },
     "style.css": {
-      "sha256": "fc2550f0afcf0fb92db6fc271d331b5be21286e8cbac4a6e26ee97ffc4c0b960",
-      "bytes": 19594
+      "sha256": "a2c9d7feb772d9b747e8910572160351ce641b91fced806aa8c4d7f9e0375b41",
+      "bytes": 19785
     },
     "tracker.js": {
       "sha256": "f046e0ce10c3b805846c738007992b363f7a3e4ee072e36fd119861edff0eea6",
@@ -226,16 +226,16 @@ const RELEASE = {
       "bytes": 14501
     },
     "voices.js": {
-      "sha256": "06583fb63748414b9ad40337b410d51e0b15358c3e24eadf6b10a3ce0c504b72",
-      "bytes": 8478
+      "sha256": "db01e7d8aec5fd4e8f9eb6f42b49502b0ff92b79d7c46693a76a996b21e2488b",
+      "bytes": 13807
     },
     "watcher.js": {
       "sha256": "ed25fe9f1168929dd603c2c743651449546132001c67fce8b158955ac887757f",
       "bytes": 4669
     },
     "worker-client.js": {
-      "sha256": "de1b1d9b3a89861af58581a5a2ac1a886412e91d0b4a16bbc1de2d0b704c83be",
-      "bytes": 1924
+      "sha256": "d8bfd232e2b998e48857250e6fb4789ebd25ad33ecb0c1992e1f11241a7d9257",
+      "bytes": 2229
     }
   }
 };

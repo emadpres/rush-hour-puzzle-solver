@@ -173,37 +173,50 @@ export function createSettingsTab(root, settings, voices, magic, offline) {
   });
 
   let recording = null; // { key, finish } or { key } while it starts
-  let trouble = "";
+  let trouble = null; // { key, text }, shown under that sentence
   takes.innerHTML = TO_RECORD.map(({ key, text }) => `
     <li data-key="${key}"><span>${text}</span>
       <button type="button" data-take="play">Play</button>
-      <button type="button" data-take="record">Record</button></li>`).join("");
+      <button type="button" data-take="record">Record</button>
+      <p class="quiet" hidden></p></li>`).join("");
   takes.addEventListener("click", async (event) => {
     const action = event.target.closest("button")?.dataset.take;
     const key = event.target.closest("li")?.dataset.key;
-    if (action === "play") voices.playBack(key).catch(() => {});
+    if (action === "play") playBack(key, "The sound doesn't start. Close the app, open it again, and tap Play.");
     if (action !== "record") return;
     if (recording) {
       recording.finish?.(); // tapping again ends it
       return;
     }
-    trouble = "";
+    trouble = null;
     recording = { key };
     showTalk();
     try {
-      const { finish, done } = await voices.record(key);
+      const button = takes.querySelector(`[data-key="${key}"] [data-take="record"]`);
+      const { finish, done } = await voices.record(key, (level) => button.style.setProperty("--level", level.toFixed(2)));
       recording = { key, finish };
       showTalk();
-      if (await done) voices.playBack(key).catch(() => {});
-      else trouble = "I didn't hear anything. Please try again, a bit louder.";
+      if (await done) playBack(key, "It's saved. Tap Play to hear it.");
+      else trouble = { key, text: "I didn't hear anything. Please try again, close to the phone." };
     } catch (error) {
-      trouble = error?.name === "NotAllowedError"
-        ? "The microphone is blocked. Allow it for this app in the phone's settings."
-        : "Recording didn't work on this phone.";
+      trouble = {
+        key,
+        text: error?.name === "NotAllowedError"
+          ? "The microphone is blocked. Allow it in the phone's settings for the browser you use, then try again."
+          : `Recording didn't work on this phone (${error?.name}: ${error?.message}).`,
+      };
     }
     recording = null;
     showTalk();
   });
+  function playBack(key, otherwise) {
+    trouble = null;
+    showTalk();
+    voices.playBack(key).catch(() => {
+      trouble = { key, text: otherwise };
+      showTalk();
+    });
+  }
   let sureTakes = false;
   part("takes-gone").addEventListener("click", async () => {
     if (sureTakes) await voices.removeAll().catch(() => {});
@@ -229,9 +242,14 @@ export function createSettingsTab(root, settings, voices, magic, offline) {
       record.disabled = recording !== null && !mine;
       record.textContent = mine ? "Stop" : have.has(key) ? "Again" : "Record";
       record.classList.toggle("live", mine);
+      const note = item.querySelector("p");
+      note.hidden = !mine && trouble?.key !== key;
+      note.textContent = mine
+        ? recording.finish ? "Speak now, then tap Stop. The ring shows how well I hear you." : "Asking for the microphone…"
+        : trouble?.key === key ? trouble.text : "";
     }
     const left = TO_RECORD.length - have.size;
-    part("voice-note").textContent = trouble || (voice === "phone"
+    part("voice-note").textContent = (voice === "phone"
       ? "Small cars talk high and fast, trucks low and slow."
       : left === TO_RECORD.length
         ? "Tap Record, say the sentence in any language you like, then tap Stop. The recordings stay on this phone."
@@ -363,6 +381,7 @@ export function createSettingsTab(root, settings, voices, magic, offline) {
   return {
     refresh: showTalk,
     boardChanged: showBoard,
+    carsChanged: showCars,
     setVisible(on) {
       if (on) {
         showSpeed();

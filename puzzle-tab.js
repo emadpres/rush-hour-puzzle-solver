@@ -5,6 +5,8 @@ import { parseGrid, shapeOf, toShape } from "./grid.js";
 import { createBoard } from "./board-view.js";
 import { createPlayer } from "./player.js";
 import { createSheet, button, plural } from "./sheet.js";
+import { createSizeSteppers } from "./stepper.js";
+import { MANY_TRUCKS, withMoreTrucks } from "./puzzle-maker.js";
 import { addRecord } from "./history.js";
 import { load, save } from "./store.js";
 
@@ -21,11 +23,19 @@ export function createPuzzleTab(root, settings, voices, magic, maker) {
     },
     begin() {
       playing = true;
-      levels.hidden = true;
+      showChoices(false);
       player.start(parseGrid(shown[level].grid).cars, shown[level].solution, { shape: shapeOf(shown[level].grid) });
     },
     leave() {
       stop();
+      render();
+    },
+    trucks() {
+      settings.set({ cars: withMoreTrucks(settings.get().cars) });
+      render();
+    },
+    tryAgain() {
+      maker.tryAgain(level);
       render();
     },
     nextPuzzle() {
@@ -36,8 +46,19 @@ export function createPuzzleTab(root, settings, voices, magic, maker) {
 
   const sheet = createSheet(root, commands,
     `<div class="levels" role="group" aria-label="Difficulty">${LEVELS.map(({ id, name }) =>
-      `<button type="button" data-level="${id}">${name}</button>`).join("")}</div>`);
+      `<button type="button" data-level="${id}">${name}</button>`).join("")}</div>
+    <div class="sizes" role="group" aria-label="Size of the board"></div>`);
   const levels = root.querySelector(".levels");
+  const sizes = root.querySelector(".sizes");
+  const shape = () => toShape(settings.get().board.shape);
+  // The same numbers as in Settings, under My board.
+  const showSize = createSizeSteppers(sizes, {
+    shape,
+    change: (next) => settings.set({ board: { ...settings.get().board, shape: next } }),
+  });
+  function showChoices(on) {
+    levels.hidden = sizes.hidden = !on;
+  }
   const board = createBoard(sheet.board, { onMove: (move) => player.onMove(move) });
 
   const player = createPlayer({
@@ -73,11 +94,12 @@ export function createPuzzleTab(root, settings, voices, magic, maker) {
     if (!shown[level] && visible) shown[level] = maker.take(level);
     const puzzle = shown[level];
 
-    levels.hidden = false;
+    showChoices(true);
+    showSize();
     for (const chip of levels.children) {
       chip.setAttribute("aria-pressed", String(chip.dataset.level === level));
     }
-    board.setShape(puzzle ? shapeOf(puzzle.grid) : toShape(settings.get().board.shape));
+    board.setShape(puzzle ? shapeOf(puzzle.grid) : shape());
     board.setMode("watch");
     board.setMarks();
     board.setCars(puzzle ? parseGrid(puzzle.grid).cars : [], { animate: false });
@@ -94,10 +116,22 @@ export function createPuzzleTab(root, settings, voices, magic, maker) {
           `${plural(puzzle.moves, "move")}${tricks}`, buttons);
     } else if (maker.isImpossible(level)) {
       const { name } = LEVELS.find((entry) => entry.id === level);
-      sheet.show(`Your cars can't make a puzzle at the ${name} level.`,
-        "Change your cars or the size of the board in Settings.", buttons);
+      const { rows, cols } = shape();
+      const { cars } = settings.get();
+      if (maker.isSmall()) {
+        sheet.show(`This board is too small for ${name}.`, "Take more rows or columns, or an easier level.", buttons);
+      } else {
+        const few = cars.length < 12;
+        const more = !few && cars.filter((car) => car.len === 3).length < Math.min(MANY_TRUCKS, cars.length - 1);
+        sheet.show(`I can't find a puzzle at the ${name} level.`,
+          `${plural(cars.length, "car")} on ${rows * cols} squares have a lot of room, so the way out is easy. ` +
+            (more ? "More trucks (3 squares long) fill the board better."
+              : few ? "Add more cars in Settings, under My cars." : "Take a smaller board, or an easier level."),
+          [button("tryAgain", "Try again"), ...(more ? [button("trucks", "Use more trucks", { main: true })] : [])]);
+      }
     } else {
-      sheet.show("Making a new puzzle…", "This takes a few seconds.", buttons);
+      sheet.show(maker.isTaking(level) ? "Still looking…" : "Making a new puzzle…",
+        maker.isTaking(level) ? "Hard puzzles on a big board take a bit longer." : "This takes a few seconds.", buttons);
     }
     keep();
   }
@@ -116,7 +150,7 @@ export function createPuzzleTab(root, settings, voices, magic, maker) {
     }
     if (saved.playing && shown[level]) {
       playing = true;
-      levels.hidden = true;
+      showChoices(false);
       player.resume(saved.playing);
     }
   } catch {

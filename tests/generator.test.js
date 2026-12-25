@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { LEVELS, levelOf, makePuzzles, rate, solutionWorks } from "../generator.js";
 import { STARTERS } from "../starters.js";
 import { DEFAULT_CARS } from "../palette.js";
+import { MANY_TRUCKS, withMoreTrucks } from "../puzzle-maker.js";
 import { parseGrid, shapeOf, STANDARD } from "../grid.js";
 import { solve } from "../solver.js";
 import { SAMPLE, BLOCKED, SHAPES, randomNumbers } from "./boards.js";
@@ -81,10 +82,8 @@ test("rate agrees with the solver and handles boards without a solution", () => 
 
 for (const shape of SHAPES) {
   test(`makes puzzles for ${shape.rows} rows of ${shape.cols}`, () => {
-    // Tiny boards don't have room for the hard ones, and on huge ones 16 cars
-    // are too few to find them every time.
-    const squares = shape.rows * shape.cols;
-    const levels = squares < 30 ? ["easy"] : squares > 49 ? ["easy", "medium"] : ["easy", "medium", "hard"];
+    // Tiny boards don't have room for the hard ones.
+    const levels = shape.rows * shape.cols < 30 ? ["easy"] : LEVELS.map(({ id }) => id);
     const random = randomNumbers(shape.rows * shape.cols);
     for (const level of levels) {
       const puzzle = makePuzzles(DEFAULT_CARS, level, { ms: 60000, random, shape }).find((p) => p.level === level);
@@ -93,3 +92,16 @@ for (const shape of SHAPES) {
     }
   });
 }
+
+test("the biggest board needs more trucks for the hard levels", () => {
+  const shape = { rows: 9, cols: 9, exit: 4 };
+  const cars = withMoreTrucks(DEFAULT_CARS);
+  assert.equal(cars.filter((car) => car.len === 3).length, MANY_TRUCKS);
+  assert.equal(cars.find((car) => car.id === "R").len, 2, "the red car stays short");
+  assert.deepEqual(withMoreTrucks(cars), cars);
+  for (const level of ["hard", "expert"]) {
+    const puzzle = makePuzzles(cars, level, { ms: 60000, random: randomNumbers(9), shape }).find((p) => p.level === level);
+    assert.ok(puzzle, level);
+    assertGood(puzzle, cars, shape);
+  }
+});

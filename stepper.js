@@ -1,5 +1,7 @@
 // A row with a name, a value, and buttons for less and more.
 
+import { changeShape } from "./grid.js";
+
 /**
  * Fills a .stepper. `text()` is what it shows now, `change(by)` gets -1 or 1.
  * Returns a function that shows the value again.
@@ -32,4 +34,23 @@ export function createStepper(row, { name, text, change }) {
   });
   show();
   return show;
+}
+
+/**
+ * Fills `element` with a stepper for the rows and one for the columns of a
+ * board. `shape()` is the size now, `change(shape)` gets the new one. Returns a
+ * function that shows the numbers again.
+ */
+export function createSizeSteppers(element, { shape, change }) {
+  element.innerHTML = `
+    <div class="stepper" data-key="rows"><span>Rows</span></div>
+    <div class="stepper" data-key="cols"><span>Columns</span></div>`;
+  const shows = [...element.children].map((row) => {
+    const { key } = row.dataset;
+    return createStepper(row, {
+      name: row.textContent, text: () => shape()[key],
+      change: (by) => change(changeShape(shape(), key, by)),
+    });
+  });
+  return () => shows.forEach((show) => show());
 }

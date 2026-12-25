@@ -36,7 +36,8 @@ const settings = {
       maker.changed();
       puzzleTab.changed();
     }
-    if (!changes.cars) {
+    if (changes.cars) settingsTab.carsChanged();
+    else {
       settingsTab.boardChanged();
       solveTab.refresh();
       puzzleTab.refresh();

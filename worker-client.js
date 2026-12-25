@@ -42,7 +42,7 @@ export function createWorker() {
     });
   }
 
-  return function run(task) {
+  function run(task) {
     start();
     if (!worker) return workHere(task);
     return new Promise((resolve, reject) => {
@@ -50,7 +50,16 @@ export function createWorker() {
       waiting.set(job, { task, resolve, reject });
       worker.postMessage({ job, ...task });
     });
+  }
+  /** Gives up everything that is still being worked on. */
+  run.cancel = () => {
+    if (!worker) return;
+    worker.terminate();
+    worker = null; // the next job starts a new one
+    for (const { reject } of waiting.values()) reject(new Error("not needed any more"));
+    waiting.clear();
   };
+  return run;
 }
 
 const solverWorker = createWorker();
