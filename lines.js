@@ -3,21 +3,23 @@
 // Every sentence has a key, so that people can record their own voice for it,
 // in any language. See voices.js.
 
+import { t } from "./i18n.js";
+
 export const SENTENCES = {
-  over1: "Psst, over here!",
-  over2: "It's my turn!",
-  over3: "Me, me, me!",
-  left: "Slide me left.",
-  right: "Slide me right.",
-  up: "Push me up.",
-  down: "Pull me down.",
-  show: "Like this. Wheee!",
-  better1: "Ahh, much better.",
-  better2: "Thank you!",
-  other: "Okay, new plan!",
-  wait: "I'm still in the way…",
-  stuck: "I'm stuck in here!",
-  free: "Freedom! Bye bye!",
+  over1: t("Psst, over here!"),
+  over2: t("It's my turn!"),
+  over3: t("Me, me, me!"),
+  left: t("Slide me left."),
+  right: t("Slide me right."),
+  up: t("Push me up."),
+  down: t("Pull me down."),
+  show: t("Like this. Wheee!"),
+  better1: t("Ahh, much better."),
+  better2: t("Thank you!"),
+  other: t("Okay, new plan!"),
+  wait: t("I'm still in the way…"),
+  stuck: t("I'm stuck in here!"),
+  free: t("Freedom! Bye bye!"),
 };
 
 /** When something is said, and the sentences that fit. */
@@ -31,12 +33,20 @@ const MOMENTS = {
   free: ["free"], // the red car is out
 };
 
-const COUNT = ["", "one square", "two squares", "three squares", "four squares"];
+// Nine squares minus a car of two: seven is as far as a car can go.
+const SQUARES = [t("one square"), t("two squares"), t("three squares"), t("four squares"),
+  t("five squares"), t("six squares"), t("seven squares")];
 
 /** "Slide me two squares left." The second hint. */
-function wayTo(direction, squares) {
-  const verb = SENTENCES[direction].split(" ")[0]; // Slide, Push or Pull
-  return { key: direction, text: `${verb} me ${COUNT[squares]} ${direction}.` };
+function wayTo(direction, far) {
+  const squares = SQUARES[far - 1];
+  return {
+    key: direction,
+    text: {
+      left: t("Slide me {squares} left.", { squares }), right: t("Slide me {squares} right.", { squares }),
+      up: t("Push me {squares} up.", { squares }), down: t("Pull me {squares} down.", { squares }),
+    }[direction],
+  };
 }
 
 /**

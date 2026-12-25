@@ -8,6 +8,7 @@ import { directionOf } from "./game.js";
 import { readCars } from "./car-reader.js";
 import { createWatcher } from "./watcher.js";
 import { bothHints, createTalker, GOODBYE, characterOf } from "./lines.js";
+import { t } from "./i18n.js";
 
 const READ_EVERY = 330; // milliseconds between two looks at the cars
 const LOOP = 2400; // of the ghost that shows the move
@@ -150,30 +151,30 @@ export function createMagicBoard(game, { talk = true } = {}) {
     },
 
     texts(answer, now) {
-      if (wonAt !== null) return { say: "The red car is out!", note: "Well done!", moved: false };
-      if (answer.missing) return { say: "Where is the board? Look at it again.", note: "", moved: false };
+      if (wonAt !== null) return { say: t("The red car is out!"), note: t("Well done!"), moved: false };
+      if (answer.missing) return { say: t("Where is the board? Look at it again."), note: "", moved: false };
       if (!answer.view) {
         return {
-          say: "Point the phone at your board.",
-          note: `All ${rows * cols} squares should be in the picture.`, moved: false,
+          say: t("Point the phone at your board."),
+          note: t("All {n} squares should be in the picture.", { n: rows * cols }), moved: false,
         };
       }
       if (watcher.puzzled(now) > PUZZLED) {
         return {
-          say: "I can't see all the cars.",
-          note: "Does every car lie in its squares, as on the screen before? Hands away for a moment.", moved: true,
+          say: t("I can't see all the cars."),
+          note: t("Does every car lie in its squares, as on the screen before? Hands away for a moment."), moved: true,
         };
       }
-      if (!watcher.agrees()) return { say: "Looking at the cars…", note: "Hold the phone above the board.", moved: false };
+      if (!watcher.agrees()) return { say: t("Looking at the cars…"), note: t("Hold the phone above the board."), moved: false };
       const step = game.step();
       if (!step) {
-        return game.thinking() ? { say: "Thinking…", note: "", moved: false }
-          : { say: "I can't find a way out from here.", note: "Move a car back, and I'll look again.", moved: false };
+        return game.thinking() ? { say: t("Thinking…"), note: "", moved: false }
+          : { say: t("I can't find a way out from here."), note: t("Move a car back, and I'll look again."), moved: false };
       }
       const car = game.cars().find((c) => c.id === step.id);
       return {
-        say: `Move the ${game.call(car)} ${game.howTo(car, step.delta)}.`,
-        note: "I'll see it when you have moved it.", moved: true,
+        say: t("Move the {car} {way}.", { car: game.call(car), way: game.howTo(car, step.delta) }),
+        note: t("I'll see it when you have moved it."), moved: true,
       };
     },
 

@@ -1,5 +1,7 @@
 // The cars a child can choose from. Each letter is the car's id in the grid.
 
+import { t } from "./i18n.js";
+
 export const PALETTE = [
   { id: "R", name: "red", colour: "#e5322d" },
   { id: "A", name: "orange", colour: "#ff8a1f" },
@@ -29,5 +31,6 @@ export const colourOf = (id) => byId.get(id)?.colour ?? "#cccccc";
 
 /** "orange car" or "purple truck". */
 export function nameOf({ id, len }) {
-  return `${byId.get(id)?.name ?? id} ${len === 3 ? "truck" : "car"}`;
+  const colour = t(byId.get(id)?.name ?? id);
+  return len === 3 ? t("{colour} truck", { colour }) : t("{colour} car", { colour });
 }

@@ -1,6 +1,5 @@
 // The white area under the board: one sentence, a small note and buttons.
 
-export const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 export const capital = (text) => text[0].toUpperCase() + text.slice(1);
 
 /** HTML for a button that runs commands[action]. */

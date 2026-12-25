@@ -5,25 +5,30 @@
 <title>Board on a screen</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
+@font-face { font-family: "Overpass"; font-weight: 600; src: url("fonts/overpass-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Vazirmatn"; font-weight: 600; unicode-range: U+0600-06FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFC; src: url("fonts/vazirmatn-arabic-600-normal.woff2") format("woff2"); }
 html, body { height: 100%; margin: 0; }
-body { display: flex; flex-direction: column; background: #e9e6df; color: #14213a; font: 600 16px/1.4 system-ui, sans-serif; }
+body { display: flex; flex-direction: column; background: #e9e6df; color: #14213a; font: 600 16px/1.4 "Overpass", "Vazirmatn", system-ui, sans-serif; }
 svg { flex: 1; min-height: 0; width: 100%; padding: 1vmin; box-sizing: border-box; }
 footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 18px; padding: 8px 16px 14px; }
 button { font: inherit; padding: 9px 16px; border: 0; border-radius: 10px; background: #1c5bd0; color: #fff; cursor: pointer; }
 </style>
 </head>
 <body>
-<svg viewBox="-1.05 -1.05 8.1 8.1" role="img" aria-label="Puzzle board with four corner markers"></svg>
+<svg viewBox="-1.05 -1.05 8.1 8.1" role="img" aria-label="Puzzle board with four corner markers" data-t-label="Puzzle board with four corner markers"></svg>
 <footer>
-  <span>Point the phone's camera at this screen. Set the car height to 0 in Settings, and turn the brightness up.</span>
-  <button type="button" id="other">Another puzzle</button>
-  <button type="button" id="empty">Cars on or off</button>
+  <span data-t="Point the phone's camera at this screen. Set the car height to 0 in Settings, and turn the brightness up.">Point the phone's camera at this screen. Set the car height to 0 in Settings, and turn the brightness up.</span>
+  <button type="button" id="other" data-t="Another puzzle">Another puzzle</button>
+  <button type="button" id="empty" data-t="Cars on or off">Cars on or off</button>
 </footer>
 <script type="module">
 import { PRINTED_MARKERS } from "./geometry.js";
 import { STARTERS } from "./starters.js";
 import { parseGrid } from "./grid.js";
 import { colourOf } from "./palette.js";
+import { translatePage } from "./i18n.js";
+
+translatePage();
 
 // The black and white squares inside markers 0 to 3 of DICT_4X4_50.
 const BITS = ["1011010100110010", "0000111110011010", "0011001100101101", "1001100101000110"];

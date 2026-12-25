@@ -5,6 +5,7 @@
 // a truck, so 14 sentences are enough for all of them.
 
 import { SENTENCES, textOf } from "./lines.js";
+import { language } from "./i18n.js";
 
 const LONGEST = 5000; // milliseconds of one recording
 const QUIET = 0.02; // loudness of silence, out of 1
@@ -175,24 +176,29 @@ export function createVoices(settings) {
   let said = 0; // changes with every sentence, so late ones are dropped
   let unlocked = false;
   const buffers = new Map(); // key -> { buffer, from, length }
-  let recorded = new Set();
+  let recorded = new Set(); // keys in the chosen language
+
+  // Every language has its own recordings. English ones came first.
+  const PREFIX = language === "en" ? "" : `${language}:`;
+  const isOwn = (name) => (PREFIX ? name.startsWith(PREFIX) : !name.includes(":"));
 
   const speech = window.speechSynthesis ?? null;
   speech?.getVoices(); // some browsers only start loading them now
 
   const ready = (async () => {
     try {
-      recorded = new Set(await inStore("readonly", (store) => store.getAllKeys()));
+      const names = await inStore("readonly", (store) => store.getAllKeys());
+      recorded = new Set(names.filter(isOwn).map((name) => name.slice(PREFIX.length)));
     } catch {
       // No storage here, so there are no recordings either.
     }
   })();
 
-  /** An English voice, best one that works without internet. */
+  /** A voice in the app's language, best one that works without internet. */
   function phoneVoice() {
-    const english = (speech?.getVoices() ?? []).filter((voice) => /^en\b/i.test(voice.lang));
-    const local = english.filter((voice) => voice.localService);
-    const list = local.length ? local : navigator.onLine ? english : [];
+    const fitting = (speech?.getVoices() ?? []).filter((voice) => voice.lang.toLowerCase().split(/[-_]/)[0] === language);
+    const local = fitting.filter((voice) => voice.localService);
+    const list = local.length ? local : navigator.onLine ? fitting : [];
     return list.find((voice) => voice.default) ??
       list.find((voice) => voice.lang.replace("_", "-") === navigator.language) ?? list[0] ?? null;
   }
@@ -257,7 +263,7 @@ export function createVoices(settings) {
 
   async function bufferOf(key) {
     if (buffers.has(key)) return buffers.get(key);
-    const saved = await inStore("readonly", (store) => store.get(key));
+    const saved = await inStore("readonly", (store) => store.get(PREFIX + key));
     if (!saved) return null;
     let entry;
     if (saved.samples) {
@@ -293,10 +299,10 @@ export function createVoices(settings) {
 
   function speak(text, { pitch, rate }) {
     const voice = phoneVoice();
-    if (!speech || (!voice && speech.getVoices().length > 0)) return; // no English voice
+    if (!speech || (!voice && speech.getVoices().length > 0)) return; // no such voice
     utterance = new SpeechSynthesisUtterance(text.replace("…", "."));
     if (voice) utterance.voice = voice;
-    Object.assign(utterance, { lang: voice?.lang ?? "en-GB", pitch, rate });
+    Object.assign(utterance, { lang: voice?.lang ?? (language === "fa" ? "fa-IR" : "en-GB"), pitch, rate });
     speech.speak(utterance);
   }
 
@@ -323,7 +329,8 @@ export function createVoices(settings) {
     stop,
     ready,
     recorded: () => recorded,
-    canSpeak: () => speech !== null,
+    /** False when the phone surely has no voice for the app's language. */
+    canSpeak: () => speech !== null && (phoneVoice() !== null || speech.getVoices().length === 0),
 
     /** Plays one recording as it was spoken. */
     playBack(key) {
@@ -358,7 +365,7 @@ export function createVoices(settings) {
         stale = true; // iPhones often go on without a sound after the microphone
         const sound = heard && tidy(heard);
         if (!sound) return false;
-        await inStore("readwrite", (store) => store.put(sound, key));
+        await inStore("readwrite", (store) => store.put(sound, PREFIX + key));
         buffers.delete(key);
         recorded.add(key);
         return true;
@@ -367,7 +374,7 @@ export function createVoices(settings) {
     },
 
     async removeAll() {
-      await inStore("readwrite", (store) => store.clear());
+      for (const key of recorded) await inStore("readwrite", (store) => store.delete(PREFIX + key));
       buffers.clear();
       recorded = new Set();
     },

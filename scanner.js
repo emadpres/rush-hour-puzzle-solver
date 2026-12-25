@@ -5,6 +5,7 @@ import { openCamera, CameraProblem } from "./camera.js";
 import { startVision, look, flatten } from "./vision-client.js";
 import { createGuide, ADVICE } from "./guide.js";
 import { save } from "./store.js";
+import { t } from "./i18n.js";
 
 export const SHAPE = 1.25; // height of the camera view divided by its width
 const PHOTO = 1080; // width of the final photo, in pixels
@@ -47,14 +48,14 @@ export function createScanner(root, options) {
   async function start() {
     stop();
     const mine = ++session;
-    options.onAdvice({ text: "Getting the camera ready…", canTake: false, working: true });
+    options.onAdvice({ text: t("Getting the camera ready…"), canTake: false, working: true });
     let opened;
     try {
       opened = await openCamera(video);
     } catch (error) {
       if (mine === session) {
         options.onProblem(error instanceof CameraProblem ? error.message
-          : "The camera didn't start. Please try again.");
+          : t("The camera didn't start. Please try again."));
       }
       return;
     }
@@ -65,7 +66,7 @@ export function createScanner(root, options) {
     } catch {
       if (mine === session) {
         stop();
-        options.onProblem("The camera part of the app isn't on this phone yet. Go online, then tap Reload everything in Settings.");
+        options.onProblem(t("The camera part of the app isn't on this phone yet. Go online, then tap Reload everything in Settings."));
       }
       return;
     }

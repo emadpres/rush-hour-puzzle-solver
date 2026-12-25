@@ -1,6 +1,8 @@
 // Decides what to tell the person holding the phone, and when to take the
 // photo. No browser features here.
 
+import { t } from "./i18n.js";
+
 /** The least steep camera angle that still reads well, for this car height. */
 export function angleLimit(height) {
   if (height <= 0.45) return 55;
@@ -8,12 +10,12 @@ export function angleLimit(height) {
 }
 
 export const ADVICE = {
-  search: "Point the camera at the board.",
-  partial: "Show all four corners of the board.",
-  closer: "Come a little closer.",
-  higher: "Hold the phone higher, above the board.",
-  steady: "Hold still.",
-  ready: "Perfect, hold still…",
+  search: t("Point the camera at the board."),
+  partial: t("Show all four corners of the board."),
+  closer: t("Come a little closer."),
+  higher: t("Hold the phone higher, above the board."),
+  steady: t("Hold still."),
+  ready: t("Perfect, hold still…"),
 };
 
 const HOLD = 500; // milliseconds a view must stay good before the photo

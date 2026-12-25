@@ -37,6 +37,19 @@ there, open http://localhost:8000/?offline
 
 On a free GitHub plan the repository has to be public.
 
+## English and Persian
+
+Settings starts with the two languages. A phone that is set to Persian starts in
+Persian. The whole app changes: every screen, the drawing guide, what the cars
+say, the papers to print and the board for a second screen. Words run from right
+to left then, but the board doesn't turn: the exit is on the right in every
+language. Each language keeps its own recordings.
+
+The English sentences are in the code, as `t("Hold still.")`, and `fa.js` has the
+Persian one for each. `npm test` fails when one is missing or no longer used. To
+change a Persian sentence, edit it in `fa.js`, or in `tools/print.mjs` for the
+papers, then run `node tools/print.mjs`.
+
 ## The camera
 
 It works only on `https://` or on localhost. No picture ever leaves the phone.
@@ -48,7 +61,7 @@ board, tap "Take it now" and drag four dots onto the corners.
 
 With a printer, print `print/test-board.pdf` at 100%, or put the markers from
 `print/corner-markers.pdf` on another board and use "Match printed markers" in
-Settings. Or open `screen-board.html` on a laptop or tablet and point the phone
+Settings (`-fa.pdf` for Persian). Or open `screen-board.html` on a laptop or tablet and point the phone
 at that.
 
 ## Talking cars
@@ -109,6 +122,7 @@ would stay on the old version.
 | `voices.js` | Speaks with the phone's voice or with recordings, and records them |
 | `lib/opencv.js` | OpenCV.js 5.0.0, from `@techstark/opencv-js` 5.0.0-release.1 |
 | `offline.js`, `sw.js`, `version.json` | Offline copy, status and "Reload everything" |
+| `i18n.js`, `fa.js` | Chooses the language; every sentence in Persian |
 | `store.js`, `history.js` | Remember the board, settings and finished puzzles on the phone |
 | `tools/` | Write the release, the first puzzles and the printable PDFs |
 

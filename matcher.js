@@ -1,4 +1,4 @@
-// "Match printed markers": one photo of the empty board, then the person drags
+// t("Match printed markers"): one photo of the empty board, then the person drags
 // four handles onto the corners of the grid. From that the app works out
 // where the markers are, so it can use any board.
 
@@ -6,12 +6,13 @@ import { createScanner } from "./scanner.js";
 import { createCornerEditor } from "./corner-editor.js";
 import { PRINTED_MARKERS, measureMarkers } from "./geometry.js";
 import { STANDARD } from "./grid.js";
+import { t } from "./i18n.js";
 
 /** `shape()` is a first guess of its size. done(markers, shape) at the end. */
 export function createMatcher({ shape, done }) {
   const dialog = document.createElement("dialog");
   dialog.className = "match";
-  dialog.setAttribute("aria-label", "Match printed markers");
+  dialog.setAttribute("aria-label", t("Match printed markers"));
   dialog.innerHTML = `
     <div class="view"></div>
     <div class="sheet">
@@ -19,7 +20,7 @@ export function createMatcher({ shape, done }) {
       <p class="note"></p>
       <div class="sizes"></div>
       <div class="actions">
-        <button type="button" data-do="cancel">Cancel</button>
+        <button type="button" data-do="cancel">${t("Cancel")}</button>
         <button type="button" data-do="main" class="main"></button>
       </div>
     </div>`;
@@ -49,9 +50,9 @@ export function createMatcher({ shape, done }) {
       guide: () => ({ strict: true }),
       height: () => 0,
       onAdvice: ({ text, canTake }) =>
-        show(text, "Take all cars off the board and hold the phone straight above it.", "Take it now", !canTake),
+        show(text, t("Take all cars off the board and hold the phone straight above it."), t("Take it now"), !canTake),
       onPhoto: adjust,
-      onProblem: (text) => show(text, "", "Try again", false),
+      onProblem: (text) => show(text, "", t("Try again"), false),
     });
     scanner.start();
   }
@@ -67,8 +68,8 @@ export function createMatcher({ shape, done }) {
       picture, grid: seen.grid, shape: shape(), steppers: sizes, onChange: (ok) => { main.disabled = !ok; },
     });
     photo = { markers, grid: () => editor.grid().map(pixels), shape: editor.shape };
-    show("Drag the four dots onto the corners of the grid.",
-      "The yellow lines should lie exactly on the squares of your board.", "Save", false);
+    show(t("Drag the four dots onto the corners of the grid."),
+      t("The yellow lines should lie exactly on the squares of your board."), t("Save"), false);
   }
 
   // ---------------------------------------------------------------- buttons

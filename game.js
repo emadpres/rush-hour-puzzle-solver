@@ -13,6 +13,7 @@
 
 import { applyMove, isSolved, ESCAPING, STANDARD } from "./grid.js";
 import { nameOf } from "./palette.js";
+import { t, count } from "./i18n.js";
 
 export const MAX_HINT = 3;
 
@@ -65,8 +66,11 @@ export function directionOf(car, delta) {
   return delta < 0 ? "up" : "down";
 }
 
-const COUNTED = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth"];
-const lineName = (i, count, first, last) => (i === 0 ? first : i === count - 1 ? last : COUNTED[i]);
+const ROWS = [t("first row"), t("second row"), t("third row"), t("fourth row"), t("fifth row"),
+  t("sixth row"), t("seventh row"), t("eighth row"), t("ninth row")];
+const COLUMNS = [t("first column"), t("second column"), t("third column"), t("fourth column"), t("fifth column"),
+  t("sixth column"), t("seventh column"), t("eighth column"), t("ninth column")];
+const nameLine = (names, i, count, first, last) => (i === 0 ? first : i === count - 1 ? last : names[i]);
 
 /**
  * How to call a car in a sentence. `plain` is for cars without colours, like
@@ -75,16 +79,25 @@ const lineName = (i, count, first, last) => (i === 0 ? first : i === count - 1 ?
 export function callCar(car, cars, plain = false, { rows, cols } = STANDARD) {
   if (!plain) return nameOf(car);
   const line = (c) => (c.horizontal ? c.row : c.col);
-  const place = car.horizontal ? `${lineName(car.row, rows, "top", "bottom")} row`
-    : `${lineName(car.col, cols, "left", "right")} column`;
-  if (car.id === ESCAPING) return `red car in the ${place}`;
-  const name = `${car.len === 3 ? "long" : "short"} car in the ${place}`;
+  const place = car.horizontal ? nameLine(ROWS, car.row, rows, t("top row"), t("bottom row"))
+    : nameLine(COLUMNS, car.col, cols, t("left column"), t("right column"));
+  if (car.id === ESCAPING) return t("red car in the {place}", { place });
+  const name = car.len === 3 ? t("long car in the {place}", { place }) : t("short car in the {place}", { place });
   // Two cars of the same length in one line: which of the two?
   const twin = cars.find((other) => other.id !== car.id && other.horizontal === car.horizontal &&
     line(other) === line(car) && other.len === car.len);
   if (!twin) return name;
-  return `${name}, ${car.horizontal ? (car.col < twin.col ? "on the left" : "on the right")
-    : (car.row < twin.row ? "at the top" : "at the bottom")}`;
+  if (car.horizontal) return car.col < twin.col ? t("{name}, on the left", { name }) : t("{name}, on the right", { name });
+  return car.row < twin.row ? t("{name}, at the top", { name }) : t("{name}, at the bottom", { name });
+}
+
+/** "2 squares left" */
+export function howFar(car, delta) {
+  const squares = count(Math.abs(delta), "square");
+  return {
+    left: t("{squares} left", { squares }), right: t("{squares} right", { squares }),
+    up: t("{squares} up", { squares }), down: t("{squares} down", { squares }),
+  }[directionOf(car, delta)];
 }
 
 /** How far a car can slide each way: { min, max } as deltas, e.g. -2 and 1. */

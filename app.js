@@ -10,6 +10,9 @@ import { createMagicView } from "./magic-view.js";
 import { DEFAULT_CARS } from "./palette.js";
 import { STANDARD, sameShape, toShape } from "./grid.js";
 import { load, save } from "./store.js";
+import { t, translatePage } from "./i18n.js";
+
+translatePage();
 
 const DEFAULTS = {
   showEverything: true,
@@ -79,7 +82,9 @@ showSound();
 const TABS = ["solve", "new", "settings"];
 const nav = document.querySelector("nav");
 
-let open = load("tab", "solve");
+// After another language was chosen, Settings opens again, once.
+let open = load("comeBackTo", null) ?? load("tab", "solve");
+save("comeBackTo", null);
 
 function tellTabs() {
   solveTab.setVisible(open === "solve" && !document.hidden);
@@ -110,12 +115,12 @@ const banner = document.getElementById("banner");
 badge.addEventListener("click", () => openTab("settings"));
 
 const BADGES = {
-  checking: "Checking",
-  downloading: "Saving",
-  ready: "Ready offline",
-  update: "Ready offline",
-  incomplete: "Not offline yet",
-  unavailable: "Online only",
+  checking: t("Checking"),
+  downloading: t("Saving"),
+  ready: t("Ready offline"),
+  update: t("Ready offline"),
+  incomplete: t("Not offline yet"),
+  unavailable: t("Online only"),
 };
 
 offline.subscribe((state) => {
@@ -129,8 +134,8 @@ offline.subscribe((state) => {
   progress.max = state.total || 1;
   progress.value = state.done;
   banner.querySelector("p").textContent = saving
-    ? "Saving the app on this phone. Stay online for a moment."
-    : "Some files are missing. Connect to the internet, then tap Reload everything in Settings.";
+    ? t("Saving the app on this phone. Stay online for a moment.")
+    : t("Some files are missing. Connect to the internet, then tap Reload everything in Settings.");
 });
 
 openTab(offline.justReloaded ? "settings" : open);

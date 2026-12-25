@@ -8,6 +8,7 @@ import { STANDARD, sameShape } from "./grid.js";
 import { carBetween, freeRange, directionOf } from "./game.js";
 import { colourOf, nameOf } from "./palette.js";
 import { carArt } from "./car-art.js";
+import { t } from "./i18n.js";
 
 const ARROW =
   '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M14 50h58M50 24l26 26-26 26" ' +
@@ -124,8 +125,9 @@ export function createBoard(root, handlers) {
   }
 
   function describe(car) {
-    const where = `row ${car.row + 1}, column ${car.col + 1}`;
-    return `${nameOf(car)}, ${where}${mode === "edit" ? ", press to remove" : ""}`;
+    const where = { car: nameOf(car), row: car.row + 1, column: car.col + 1 };
+    return mode === "edit" ? t("{car}, row {row}, column {column}, press to remove", where)
+      : t("{car}, row {row}, column {column}", where);
   }
 
   function describeBays() {
@@ -133,8 +135,9 @@ export function createBoard(root, handlers) {
       for (let col = 0; col < size.cols; col++) {
         const id = carAt(row, col);
         const bay = bayAt(row, col);
-        bay.setAttribute("aria-label",
-          `Row ${row + 1}, column ${col + 1}, ${id ? "taken" : "empty"}`);
+        const where = { row: row + 1, column: col + 1 };
+        bay.setAttribute("aria-label", id ? t("Row {row}, column {column}, taken", where)
+          : t("Row {row}, column {column}, empty", where));
         bay.disabled = mode !== "edit";
       }
     }

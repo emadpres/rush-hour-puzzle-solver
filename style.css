@@ -7,6 +7,15 @@
   font-family: "Overpass"; font-weight: 800; font-display: swap;
   src: url("fonts/overpass-latin-800-normal.woff2") format("woff2");
 }
+/* Only the Persian letters, for the words that Overpass doesn't have. */
+@font-face {
+  font-family: "Vazirmatn"; font-weight: 600; font-display: swap; unicode-range: U+0600-06FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFC;
+  src: url("fonts/vazirmatn-arabic-600-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Vazirmatn"; font-weight: 800; font-display: swap; unicode-range: U+0600-06FF, U+200C-200F, U+FB50-FDFF, U+FE70-FEFC;
+  src: url("fonts/vazirmatn-arabic-800-normal.woff2") format("woff2");
+}
 
 :root {
   color-scheme: light;
@@ -47,7 +56,7 @@ body {
   margin: 0;
   display: flex; flex-direction: column;
   background: var(--sign); color: var(--ink);
-  font: 600 17px/1.4 "Overpass", system-ui, sans-serif;
+  font: 600 17px/1.4 "Overpass", "Vazirmatn", system-ui, sans-serif;
   padding-top: env(safe-area-inset-top, 0px);
   overflow: hidden;
   -webkit-tap-highlight-color: transparent;
@@ -70,7 +79,7 @@ h1 { margin: 0; font-size: 25px; font-weight: 800; line-height: 1.1; letter-spac
 }
 .badge i { width: 10px; height: 10px; border-radius: 50%; background: #b9c4dc; margin-top: -2px; }
 .badge[data-state="ready"] i, .badge[data-state="update"] i { background: #4be08d; }
-.sound { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -4px 0 -4px auto; border-radius: 50%; color: #fff; }
+.sound { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-block: -4px; margin-inline: auto 0; border-radius: 50%; color: #fff; }
 .sound svg { width: 27px; height: 27px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
 .sound .box { fill: currentColor; }
 .sound[aria-pressed="true"] .off, .sound[aria-pressed="false"] .on { display: none; }
@@ -189,7 +198,7 @@ nav button[aria-current] svg { background: var(--paint); color: var(--on-paint);
 .guide h2 { margin: 0 0 10px; font-size: 24px; font-weight: 800; }
 .guide p + h2 { margin-top: 30px; }
 .guide svg { display: block; width: min(100%, 340px); margin: 0 auto; }
-.guide ol { margin: 14px 0; padding-left: 24px; display: grid; gap: 8px; }
+.guide ol { margin: 14px 0; padding-inline-start: 24px; display: grid; gap: 8px; }
 .guide li::marker { font-weight: 800; }
 .guide p { margin: 0; color: var(--soft); }
 .guide .actions { margin: 0; padding: 12px 16px calc(14px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); }
@@ -204,7 +213,7 @@ nav button[aria-current] svg { background: var(--paint); color: var(--on-paint);
   .match[open] { flex-direction: row; }
   .match .view { flex: 1; display: grid; place-items: center; }
   .match .camera, .match .photo { width: min(100%, calc((100dvh - 30px) / var(--shape))); }
-  .match .sheet { flex: 0 0 clamp(240px, 27vw, 340px); border-radius: 22px 0 0 22px; }
+  .match .sheet { flex: 0 0 clamp(240px, 27vw, 340px); border-radius: 0; border-start-start-radius: 22px; border-end-start-radius: 22px; }
   .match .actions { flex-direction: column; }
   .match .actions > button { flex: none; width: 100%; }
 }
@@ -284,11 +293,11 @@ button:disabled { cursor: default; }
 .takes p { grid-column: 1 / -1; margin: -2px 0 9px; }
 table { width: 100%; border-collapse: collapse; font-size: 15px; }
 th { color: var(--soft); font-weight: 600; }
-th, td { padding: 8px 0 6px; text-align: right; border-bottom: 1px solid var(--line); }
-th:first-child, td:first-child { text-align: left; }
+th, td { padding: 8px 0 6px; text-align: end; border-bottom: 1px solid var(--line); }
+th:first-child, td:first-child { text-align: start; }
 .stepper { display: grid; grid-template-columns: 1fr 48px 124px 48px; align-items: center; min-height: 48px; }
 .stepper button { height: 46px; border-radius: 12px; background: var(--press); font-size: 24px; line-height: 1; padding-top: 2px; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
-.stepper output { text-align: center; font-size: 16px; }
+.stepper output { text-align: center; font-size: 16px; white-space: nowrap; }
 .sizes { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; font-size: 16px; }
 .sizes:empty { display: none; }
 @media (max-width: 350px) { .sizes { grid-template-columns: 1fr; } }
@@ -310,9 +319,20 @@ a { color: inherit; text-underline-offset: 3px; }
   #tab-solve, #tab-new { flex-direction: row; }
   .stage { flex: 1.3; display: grid; align-items: center; padding: 16px 28px 28px; }
   .board { width: min(100%, 100dvh - 180px); }
-  :is(#tab-solve, #tab-new) .sheet { flex: 1 1 320px; border-radius: 22px 0 0 0; padding: 26px 24px; }
+  :is(#tab-solve, #tab-new) .sheet { flex: 1 1 320px; border-radius: 0; border-start-start-radius: 22px; padding: 26px 24px; }
   .settings .sheet > * { width: 100%; max-width: 560px; margin-inline: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------------------------------------------------------- Persian */
+/* Words run from right to left, but the board and the pictures stay as they
+   are: the exit is on the right in every language. */
+.board, .camera, .photo, .garage svg { direction: ltr; }
+[dir="rtl"] .bubble { direction: rtl; }
+[dir="rtl"] h1 { letter-spacing: 0; }
+[dir="rtl"] ol { list-style-type: persian; }
+[dir="rtl"] .settings .stepper { grid-template-columns: 1fr 48px 140px 48px; }
+[dir="rtl"] .switch input { transform: scaleX(-1); }
+.wait [data-t], .wait .badge span { visibility: hidden; }

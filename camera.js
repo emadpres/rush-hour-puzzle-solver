@@ -1,12 +1,13 @@
 // The phone's camera: opening it, taking pictures from it, closing it.
+import { t } from "./i18n.js";
 
 /** Why the camera could not be opened, in words for the person. */
 export class CameraProblem extends Error {}
 
 const REASONS = {
-  NotAllowedError: "The camera is blocked. Allow it for this app in your browser's settings, then try again.",
-  NotFoundError: "I can't find a camera on this device.",
-  NotReadableError: "Another app is using the camera. Close it, then try again.",
+  NotAllowedError: t("The camera is blocked. Allow it for this app in your browser's settings, then try again."),
+  NotFoundError: t("I can't find a camera on this device."),
+  NotReadableError: t("Another app is using the camera. Close it, then try again."),
 };
 
 /**
@@ -17,7 +18,7 @@ const REASONS = {
  */
 export async function openCamera(video) {
   if (!navigator.mediaDevices?.getUserMedia) {
-    throw new CameraProblem("The camera needs the app's own https address. It doesn't work here.");
+    throw new CameraProblem(t("The camera needs the app's own https address. It doesn't work here."));
   }
   let stream;
   try {
@@ -28,8 +29,8 @@ export async function openCamera(video) {
   } catch (error) {
     const framed = window.self !== window.top;
     throw new CameraProblem(framed
-      ? "The camera doesn't work in this preview. Open the app at its own address."
-      : REASONS[error.name] ?? "The camera didn't start. Please try again.");
+      ? t("The camera doesn't work in this preview. Open the app at its own address.")
+      : REASONS[error.name] ?? t("The camera didn't start. Please try again."));
   }
 
   const close = () => {
@@ -41,7 +42,7 @@ export async function openCamera(video) {
     await video.play();
   } catch {
     close();
-    throw new CameraProblem("The camera didn't start. Please try again.");
+    throw new CameraProblem(t("The camera didn't start. Please try again."));
   }
 
   const canvas = document.createElement("canvas");

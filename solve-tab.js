@@ -7,7 +7,7 @@ import { nextUnused } from "./game.js";
 import { PALETTE } from "./palette.js";
 import { createBoard } from "./board-view.js";
 import { createPlayer } from "./player.js";
-import { createSheet, button, more, plural } from "./sheet.js";
+import { createSheet, button, more } from "./sheet.js";
 import { findSolution } from "./worker-client.js";
 import { createScanner, toCanvas } from "./scanner.js";
 import { readCars } from "./car-reader.js";
@@ -17,14 +17,15 @@ import { createCornerDialog } from "./corner-editor.js";
 import { createDrawingGuide } from "./drawing-guide.js";
 import { PRINTED_MARKERS, measureMarkers, toPapers } from "./geometry.js";
 import { load, save } from "./store.js";
+import { t, count } from "./i18n.js";
 
 const EXAMPLE = ["AA...B", "C..D.B", "CRRD.B", "C..D..", "E...FF", "E.GGG."];
 const IDS = PALETTE.map((entry) => entry.id);
 
 const PROBLEMS = {
-  "no-escaping-car": "Now add the red car. It goes in the row with the exit.",
-  "escaping-car-wrong-row": "The red car must be in the row with the exit.",
-  "escaping-car-vertical": "The red car must point towards the exit.",
+  "no-escaping-car": t("Now add the red car. It goes in the row with the exit."),
+  "escaping-car-wrong-row": t("The red car must be in the row with the exit."),
+  "escaping-car-vertical": t("The red car must point towards the exit."),
 };
 
 export function createSolveTab(root, settings, voices, magic) {
@@ -86,9 +87,9 @@ export function createSolveTab(root, settings, voices, magic) {
           return;
         }
         message = result?.status === "too-big"
-          ? "That's too much for me: there are millions of ways to drive here. Is a car missing?"
-          : result ? "This board can't be solved. Check that every car is in the right place."
-            : "Something went wrong while solving. Please try again.";
+          ? t("That's too much for me: there are millions of ways to drive here. Is a car missing?")
+          : result ? t("This board can't be solved. Check that every car is in the right place.")
+            : t("Something went wrong while solving. Please try again.");
       }
       render();
     },
@@ -124,7 +125,7 @@ export function createSolveTab(root, settings, voices, magic) {
   };
 
   const sheet = createSheet(root, commands,
-    '<div class="palette" role="group" aria-label="Car colours"></div>');
+    `<div class="palette" role="group" aria-label="${t("Car colours")}"></div>`);
   const palette = root.querySelector(".palette");
 
   const board = createBoard(sheet.board, {
@@ -140,7 +141,7 @@ export function createSolveTab(root, settings, voices, magic) {
       render();
     },
     onShort() {
-      message = "Now tap the other end, or drag over 2 or 3 squares.";
+      message = t("Now tap the other end, or drag over 2 or 3 squares.");
       render();
     },
     onExit(row) {
@@ -204,11 +205,11 @@ export function createSolveTab(root, settings, voices, magic) {
       colour = nextUnused(IDS, cars, ESCAPING);
     }
     remember();
-    if (cars.length === 0) message = "Got it! Now trace each car: choose its colour and drag along it.";
+    if (cars.length === 0) message = t("Got it! Now trace each car: choose its colour and drag along it.");
     else if (fresh) {
       message = doubtful.length
-        ? `I see ${plural(cars.length, "car")}. Please check the striped squares.`
-        : `I see ${plural(cars.length, "car")}. Is that right?`;
+        ? t("I see {cars}. Please check the striped squares.", { cars: count(cars.length, "car") })
+        : t("I see {cars}. Is that right?", { cars: count(cars.length, "car") });
     }
     render();
   }
@@ -226,7 +227,7 @@ export function createSolveTab(root, settings, voices, magic) {
       // Explained below.
     }
     if (!flat) {
-      message = "That didn't work. Please try another photo.";
+      message = t("That didn't work. Please try another photo.");
       render();
       return;
     }
@@ -257,14 +258,14 @@ export function createSolveTab(root, settings, voices, magic) {
 
   const player = createPlayer({
     board, sheet, settings, voices, magic,
-    leave: { do: "change", label: "Change board" },
-    next: { do: "fresh", label: "New board" },
+    leave: { do: "change", label: t("Change board") },
+    next: { do: "fresh", label: t("New board") },
     changed: keep,
   });
   Object.assign(commands, player.commands);
 
   palette.innerHTML = PALETTE.map(({ id, name, colour: hex }) => `
-    <button type="button" class="chip" data-id="${id}" aria-label="${name}" title="${name}">
+    <button type="button" class="chip" data-id="${id}" aria-label="${t(name)}" title="${t(name)}">
       <span style="--c:${hex}"></span>
     </button>`).join("");
   palette.addEventListener("click", (event) => {
@@ -314,11 +315,11 @@ export function createSolveTab(root, settings, voices, magic) {
     if (scanning) {
       palette.hidden = true;
       sheet.show(advice?.text ?? "", advice?.stuck
-        ? "Can't it find your board? Tap Take it now, then show the corners yourself."
-        : "The app takes the photo by itself.", [
-        button("byHand", "Enter by hand"),
-        button("takeNow", "Take it now", { off: !advice?.canTake }),
-        more(button("draw", "No board? Draw one")),
+        ? t("Can't it find your board? Tap Take it now, then show the corners yourself.")
+        : t("The app takes the photo by itself."), [
+        button("byHand", t("Enter by hand")),
+        button("takeNow", t("Take it now"), { off: !advice?.canTake }),
+        more(button("draw", t("No board? Draw one"))),
       ]);
       return;
     }
@@ -338,30 +339,30 @@ export function createSolveTab(root, settings, voices, magic) {
     }
 
     let text = message;
-    if (!text && cars.length === 0) text = "Copy your board with the camera, or choose a colour and drag over 2 or 3 squares.";
-    if (!text && problem) text = PROBLEMS[problem.code] ?? "Something on this board isn't right.";
-    if (!text && already) text = "The red car is already at the exit.";
-    if (!text) text = `${plural(cars.length, "car")} on the board. Is that all of them?`;
+    if (!text && cars.length === 0) text = t("Copy your board with the camera, or choose a colour and drag over 2 or 3 squares.");
+    if (!text && problem) text = PROBLEMS[problem.code] ?? t("Something on this board isn't right.");
+    if (!text && already) text = t("The red car is already at the exit.");
+    if (!text) text = t("{cars} on the board. Is that all of them?", { cars: count(cars.length, "car") });
 
     const canSolve = !busy && !already && cars.length > 0 && problems.length === 0;
-    const quiet = [button("scan", photo ? "New photo" : "Use the camera")];
-    if (photo) quiet.push(button("corners", "Move corners"), button("hidePhoto", "Hide photo"));
+    const quiet = [button("scan", photo ? t("New photo") : t("Use the camera"))];
+    if (photo) quiet.push(button("corners", t("Move corners")), button("hidePhoto", t("Hide photo")));
     const wrongExit = cars.length > 0 && ["no-escaping-car", "escaping-car-wrong-row"].includes(problem?.code);
-    sheet.show(text, wrongExit ? "Is the exit in another row? Tap next to that row, on the right."
+    sheet.show(text, wrongExit ? t("Is the exit in another row? Tap next to that row, on the right.")
       : cars.length === 0 ? ""
-      : photo ? "Tap a car to remove it, or drag to add one."
-        : "Tap a car to remove it.",
+      : photo ? t("Tap a car to remove it, or drag to add one.")
+        : t("Tap a car to remove it."),
       cars.length || photo
         ? [
-            button("undoEdit", "Undo", { off: undo.length === 0 }),
-            button("clear", "Clear", { off: cars.length === 0 }),
-            button("solve", busy ? "Thinking…" : "Solve it", { main: true, off: !canSolve }),
+            button("undoEdit", t("Undo"), { off: undo.length === 0 }),
+            button("clear", t("Clear"), { off: cars.length === 0 }),
+            button("solve", busy ? t("Thinking…") : t("Solve it"), { main: true, off: !canSolve }),
             more(...quiet),
           ]
         : [
-            button("example", "Example"),
-            button("scan", "Use the camera", { main: true }),
-            more(...(undo.length ? [button("undoEdit", "Undo")] : []), button("draw", "No board? Draw one")),
+            button("example", t("Example")),
+            button("scan", t("Use the camera"), { main: true }),
+            more(...(undo.length ? [button("undoEdit", t("Undo"))] : []), button("draw", t("No board? Draw one"))),
           ]);
     keep();
   }

@@ -1,6 +1,7 @@
 // A row with a name, a value, and buttons for less and more.
 
 import { changeShape } from "./grid.js";
+import { t, digits } from "./i18n.js";
 
 /**
  * Fills a .stepper. `text()` is what it shows now, `change(by)` gets -1 or 1.
@@ -8,9 +9,9 @@ import { changeShape } from "./grid.js";
  */
 export function createStepper(row, { name, text, change }) {
   row.insertAdjacentHTML("beforeend", `
-    <button type="button" data-by="-1" aria-label="Less: ${name}">−</button>
+    <button type="button" data-by="-1" aria-label="${t("Less: {name}", { name })}">−</button>
     <output></output>
-    <button type="button" data-by="1" aria-label="More: ${name}">+</button>`);
+    <button type="button" data-by="1" aria-label="${t("More: {name}", { name })}">+</button>`);
   const output = row.querySelector("output");
   const show = () => { output.textContent = text(); };
   const by = (event) => Number(event.target.closest("button")?.dataset.by);
@@ -43,12 +44,12 @@ export function createStepper(row, { name, text, change }) {
  */
 export function createSizeSteppers(element, { shape, change }) {
   element.innerHTML = `
-    <div class="stepper" data-key="rows"><span>Rows</span></div>
-    <div class="stepper" data-key="cols"><span>Columns</span></div>`;
+    <div class="stepper" data-key="rows"><span>${t("Rows")}</span></div>
+    <div class="stepper" data-key="cols"><span>${t("Columns")}</span></div>`;
   const shows = [...element.children].map((row) => {
     const { key } = row.dataset;
     return createStepper(row, {
-      name: row.textContent, text: () => shape()[key],
+      name: row.textContent, text: () => digits(shape()[key]),
       change: (by) => change(changeShape(shape(), key, by)),
     });
   });

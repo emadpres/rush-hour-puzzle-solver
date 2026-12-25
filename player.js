@@ -1,23 +1,24 @@
-// Playing one puzzle: hints, own moves, "Show everything" and the finish.
+// Playing one puzzle: hints, own moves, t("Show everything") and the finish.
 // Both main tabs use it, each with its own board.
 //
 // phase "play"  solving, with hints
-//       "demo"  "Show everything" is playing the whole solution
+//       "demo"  t("Show everything") is playing the whole solution
 //       "won"   the red car is out
 
 import { applyMove, isSolved, toShape, ESCAPING } from "./grid.js";
-import { newGame, moreHelp, makeMove, undoMove, restart, directionOf, callCar } from "./game.js";
+import { newGame, moreHelp, makeMove, undoMove, restart, directionOf, callCar, howFar } from "./game.js";
 import { createTalker, characterOf } from "./lines.js";
 import { findSolution } from "./worker-client.js";
-import { button, more, plural, capital } from "./sheet.js";
+import { button, more, capital } from "./sheet.js";
+import { t, count } from "./i18n.js";
 
-const DEMO_STEP = 1100; // milliseconds per move in "Show everything"
+const DEMO_STEP = 1100; // milliseconds per move in t("Show everything")
 const PATIENCE = 20000; // milliseconds until a car says something by itself
 
 export function timeText(ms) {
   const seconds = Math.round(ms / 1000);
-  if (seconds < 60) return plural(seconds, "second");
-  return plural(Math.round(seconds / 60), "minute");
+  if (seconds < 60) return count(seconds, "second");
+  return count(Math.round(seconds / 60), "minute");
 }
 
 /**
@@ -240,8 +241,6 @@ export function createPlayer({ board, sheet, settings, voices, magic, leave, nex
   // ------------------------------------------------------------- the screen
 
   const nameOf = (car) => callCar(car, game.cars, plain && phase !== "demo", game.shape);
-  const howTo = (car, delta) =>
-    `${plural(Math.abs(delta), "square")} ${directionOf(car, delta)}`;
 
   function render(options) {
     ({ play: renderPlay, demo: renderDemo, won: renderWon })[phase](options);
@@ -261,36 +260,36 @@ export function createPlayer({ board, sheet, settings, voices, magic, leave, nex
     });
 
     if (!car) {
-      sheet.show(busy ? "Thinking…" : "I couldn't find a way out from here. Try Undo.", "", [
-        button("undoMove", "Undo", { off: busy || game.past.length === 0 }),
+      sheet.show(busy ? t("Thinking…") : t("I couldn't find a way out from here. Try Undo."), "", [
+        button("undoMove", t("Undo"), { off: busy || game.past.length === 0 }),
         button(leave.do, leave.label, { off: busy }),
       ]);
       return;
     }
 
     const texts = [
-      `${plural(game.plan.length, "move")} to go. Can you find the next one?`,
-      `Look at the ${nameOf(car)}.`,
-      `Move the ${nameOf(car)} ${howTo(car, step.delta)}.`,
-      `Like this: ${nameOf(car)}, ${howTo(car, step.delta)}.`,
+      t("{moves} to go. Can you find the next one?", { moves: count(game.plan.length, "move") }),
+      t("Look at the {car}.", { car: nameOf(car) }),
+      t("Move the {car} {way}.", { car: nameOf(car), way: howFar(car, step.delta) }),
+      t("Like this: {car}, {way}.", { car: nameOf(car), way: howFar(car, step.delta) }),
     ];
     const notes = [
-      "Found it yourself? Slide the car here too.",
-      "Which way could it go?",
-      "Move it on your real board.",
-      "Move it on your real board.",
+      t("Found it yourself? Slide the car here too."),
+      t("Which way could it go?"),
+      t("Move it on your real board."),
+      t("Move it on your real board."),
     ];
     const buttons = game.hint < 2
       ? [
-          button("undoMove", "Undo", { off: game.past.length === 0 }),
-          button("hint", game.hint === 0 ? "Hint" : "More help", { main: true }),
+          button("undoMove", t("Undo"), { off: game.past.length === 0 }),
+          button("hint", game.hint === 0 ? t("Hint") : t("More help"), { main: true }),
         ]
       : [
-          game.hint === 2 ? button("hint", "Show me") : button("showAgain", "Show again"),
-          button("moved", "I moved it", { main: true }),
+          game.hint === 2 ? button("hint", t("Show me")) : button("showAgain", t("Show again")),
+          button("moved", t("I moved it"), { main: true }),
         ];
-    const quiet = [button(leave.do, leave.label), button("magic", "Magic window")];
-    if (settings.get().showEverything) quiet.push(button("showAll", "Show everything"));
+    const quiet = [button(leave.do, leave.label), button("magic", t("Magic window"))];
+    if (settings.get().showEverything) quiet.push(button("showAll", t("Show everything")));
     sheet.show(texts[game.hint], notes[game.hint], [...buttons, more(...quiet)]);
   }
 
@@ -304,14 +303,14 @@ export function createPlayer({ board, sheet, settings, voices, magic, leave, nex
     const ended = demo.step === total;
     if (ended) board.driveOut(ESCAPING);
     sheet.show(
-      ended ? "And the red car is out!"
-        : car ? `${capital(nameOf(car))}, ${howTo(car, move.delta)}.`
-          : "Watch the whole solution.",
-      `Move ${demo.step} of ${total}`,
+      ended ? t("And the red car is out!")
+        : car ? capital(t("{car}, {way}.", { car: nameOf(car), way: howFar(car, move.delta) }))
+          : t("Watch the whole solution."),
+      t("Move {n} of {total}", { n: demo.step, total }),
       [
-        ended ? button("demoAgain", "Play again")
-          : button("demoPause", demo.playing ? "Pause" : "Continue"),
-        button("myTurn", "My turn", { main: true }),
+        ended ? button("demoAgain", t("Play again"))
+          : button("demoPause", demo.playing ? t("Pause") : t("Continue")),
+        button("myTurn", t("My turn"), { main: true }),
       ]);
   }
 
@@ -322,10 +321,15 @@ export function createPlayer({ board, sheet, settings, voices, magic, leave, nex
     board.driveOut(ESCAPING);
     const made = game.past.length;
     const fewest = game.solution.length;
-    sheet.show("The red car is out!",
-      `${plural(made, "move")}, ${game.hintsUsed ? plural(game.hintsUsed, "hint") : "no hints"}, ` +
-        `${timeText(spent)}.${made > fewest ? ` It can be done in ${fewest}.` : ""}`,
-      [button("again", "Play again"), button(next.do, next.label, { main: true })]);
+    sheet.show(t("The red car is out!"),
+      [
+        t("{moves}, {hints}, {time}.", {
+          moves: count(made, "move"), time: timeText(spent),
+          hints: game.hintsUsed ? count(game.hintsUsed, "hint") : t("no hints"),
+        }),
+        ...(made > fewest ? [t("It can be done in {n}.", { n: fewest })] : []),
+      ].join(" "),
+      [button("again", t("Play again")), button(next.do, next.label, { main: true })]);
   }
 
   /** What the magic window needs to know and do, see magic-board.js. */
@@ -337,7 +341,7 @@ export function createPlayer({ board, sheet, settings, voices, magic, leave, nex
     thinking: () => busy,
     won: () => phase === "won",
     call: (car) => nameOf(car),
-    howTo,
+    howTo: howFar,
     move(step) {
       // It showed the move, so that was a hint.
       const next = game.plan?.[0];

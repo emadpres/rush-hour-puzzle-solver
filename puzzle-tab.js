@@ -4,11 +4,12 @@ import { LEVELS } from "./generator.js";
 import { parseGrid, shapeOf, toShape } from "./grid.js";
 import { createBoard } from "./board-view.js";
 import { createPlayer } from "./player.js";
-import { createSheet, button, plural } from "./sheet.js";
+import { createSheet, button } from "./sheet.js";
 import { createSizeSteppers } from "./stepper.js";
 import { MANY_TRUCKS, withMoreTrucks } from "./puzzle-maker.js";
 import { addRecord } from "./history.js";
 import { load, save } from "./store.js";
+import { t, count } from "./i18n.js";
 
 export function createPuzzleTab(root, settings, voices, magic, maker) {
   let level = "easy";
@@ -45,9 +46,9 @@ export function createPuzzleTab(root, settings, voices, magic, maker) {
   };
 
   const sheet = createSheet(root, commands,
-    `<div class="levels" role="group" aria-label="Difficulty">${LEVELS.map(({ id, name }) =>
-      `<button type="button" data-level="${id}">${name}</button>`).join("")}</div>
-    <div class="sizes" role="group" aria-label="Size of the board"></div>`);
+    `<div class="levels" role="group" aria-label="${t("Difficulty")}">${LEVELS.map(({ id, name }) =>
+      `<button type="button" data-level="${id}">${t(name)}</button>`).join("")}</div>
+    <div class="sizes" role="group" aria-label="${t("Size of the board")}"></div>`);
   const levels = root.querySelector(".levels");
   const sizes = root.querySelector(".sizes");
   const shape = () => toShape(settings.get().board.shape);
@@ -63,8 +64,8 @@ export function createPuzzleTab(root, settings, voices, magic, maker) {
 
   const player = createPlayer({
     board, sheet, settings, voices, magic,
-    leave: { do: "leave", label: "Stop" },
-    next: { do: "nextPuzzle", label: "Next puzzle" },
+    leave: { do: "leave", label: t("Stop") },
+    next: { do: "nextPuzzle", label: t("Next puzzle") },
     changed: keep,
     won(result) {
       const { score, grid } = shown[level];
@@ -105,33 +106,35 @@ export function createPuzzleTab(root, settings, voices, magic, maker) {
     board.setCars(puzzle ? parseGrid(puzzle.grid).cars : [], { animate: false });
 
     const buttons = [
-      button("another", "Another one", { off: !puzzle }),
-      button("begin", "Start", { main: true, off: !puzzle }),
+      button("another", t("Another one"), { off: !puzzle }),
+      button("begin", t("Start"), { main: true, off: !puzzle }),
     ];
     if (puzzle) {
-      const tricks = puzzle.backwards
-        ? `, ${plural(puzzle.backwards, "surprising step")}` : "";
-      sheet.show("Put your cars like this, then start.",
-        `${plural(puzzle.grid.join("").match(/([A-Z])(?!.*\1)/g).length, "car")}, ` +
-          `${plural(puzzle.moves, "move")}${tricks}`, buttons);
+      const cars = count(new Set(puzzle.grid.join("").replaceAll(".", "")).size, "car");
+      const moves = count(puzzle.moves, "move");
+      sheet.show(t("Put your cars like this, then start."),
+        puzzle.backwards
+          ? t("{cars}, {moves}, {tricks}", { cars, moves, tricks: count(puzzle.backwards, "surprising step") })
+          : t("{cars}, {moves}", { cars, moves }), buttons);
     } else if (maker.isImpossible(level)) {
-      const { name } = LEVELS.find((entry) => entry.id === level);
+      const name = t(LEVELS.find((entry) => entry.id === level).name);
       const { rows, cols } = shape();
       const { cars } = settings.get();
       if (maker.isSmall()) {
-        sheet.show(`This board is too small for ${name}.`, "Take more rows or columns, or an easier level.", buttons);
+        sheet.show(t("This board is too small for {level}.", { level: name }), t("Take more rows or columns, or an easier level."), buttons);
       } else {
         const few = cars.length < 12;
         const more = !few && cars.filter((car) => car.len === 3).length < Math.min(MANY_TRUCKS, cars.length - 1);
-        sheet.show(`I can't find a puzzle at the ${name} level.`,
-          `${plural(cars.length, "car")} on ${rows * cols} squares have a lot of room, so the way out is easy. ` +
-            (more ? "More trucks (3 squares long) fill the board better."
-              : few ? "Add more cars in Settings, under My cars." : "Take a smaller board, or an easier level."),
-          [button("tryAgain", "Try again"), ...(more ? [button("trucks", "Use more trucks", { main: true })] : [])]);
+        sheet.show(t("I can't find a puzzle at the {level} level.", { level: name }),
+          `${t("{cars} on {n} squares have a lot of room, so the way out is easy.",
+            { cars: count(cars.length, "car"), n: rows * cols })} ${
+            more ? t("More trucks (3 squares long) fill the board better.")
+              : few ? t("Add more cars in Settings, under My cars.") : t("Take a smaller board, or an easier level.")}`,
+          [button("tryAgain", t("Try again")), ...(more ? [button("trucks", t("Use more trucks"), { main: true })] : [])]);
       }
     } else {
-      sheet.show(maker.isTaking(level) ? "Still looking…" : "Making a new puzzle…",
-        maker.isTaking(level) ? "Hard puzzles on a big board take a bit longer." : "This takes a few seconds.", buttons);
+      sheet.show(maker.isTaking(level) ? t("Still looking…") : t("Making a new puzzle…"),
+        maker.isTaking(level) ? t("Hard puzzles on a big board take a bit longer.") : t("This takes a few seconds."), buttons);
     }
     keep();
   }

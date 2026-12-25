@@ -4,10 +4,12 @@
 import { cornersOf, fourPoints, apply, isConvex } from "./geometry.js";
 import { createSizeSteppers } from "./stepper.js";
 import { toCanvas, SHAPE } from "./scanner.js";
+import { t } from "./i18n.js";
 
 const LENS = 116; // size of the magnifying glass, in CSS pixels
 const ZOOM = 3;
-const NAMES = ["Top left", "Top right", "Bottom right", "Bottom left"];
+const NAMES = [t("Top left corner of the grid"), t("Top right corner of the grid"),
+  t("Bottom right corner of the grid"), t("Bottom left corner of the grid")];
 
 /**
  * Fills `view`. `grid` is a first guess, 4 corners in parts of the picture
@@ -26,7 +28,7 @@ export function createCornerEditor(view, { picture, grid = null, shape, steppers
     <div class="photo" style="--shape:${SHAPE}">
       <svg viewBox="0 0 ${width} ${height}" aria-hidden="true"><path></path><path class="exit-mark"></path></svg>
       ${NAMES.map((name, i) =>
-        `<button type="button" class="handle" data-i="${i}" aria-label="${name} corner of the grid"></button>`).join("")}
+        `<button type="button" class="handle" data-i="${i}" aria-label="${name}"></button>`).join("")}
       <canvas class="lens" width="${LENS * 2}" height="${LENS * 2}" hidden></canvas>
     </div>`;
   const frame = view.querySelector(".photo");
@@ -125,16 +127,16 @@ export function createCornerEditor(view, { picture, grid = null, shape, steppers
 export function createCornerDialog() {
   const dialog = document.createElement("dialog");
   dialog.className = "match corners";
-  dialog.setAttribute("aria-label", "Corners of the board");
+  dialog.setAttribute("aria-label", t("Corners of the board"));
   dialog.innerHTML = `
     <div class="view"></div>
     <div class="sheet">
-      <p class="say">Drag the four dots onto the corners of the grid.</p>
-      <p class="note">The yellow lines should lie on your squares, and the arrows should be on the side with the exit.</p>
+      <p class="say">${t("Drag the four dots onto the corners of the grid.")}</p>
+      <p class="note">${t("The yellow lines should lie on your squares, and the arrows should be on the side with the exit.")}</p>
       <div class="sizes"></div>
       <div class="actions">
-        <button type="button" data-do="cancel">Cancel</button>
-        <button type="button" data-do="save" class="main">Use these</button>
+        <button type="button" data-do="cancel">${t("Cancel")}</button>
+        <button type="button" data-do="save" class="main">${t("Use these")}</button>
       </div>
     </div>`;
   document.body.append(dialog);

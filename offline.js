@@ -9,6 +9,7 @@
 //         "unavailable"  this browser or address can't save the app
 
 import { load, save } from "./store.js";
+import { t } from "./i18n.js";
 
 const TIMEOUT = 10000;
 
@@ -120,11 +121,11 @@ export function startOffline() {
     if (local && !new URLSearchParams(location.search).has("offline")) {
       set({
         status: "unavailable",
-        reason: "Offline saving is off while developing. Add ?offline to the address to test it.",
+        reason: t("Offline saving is off while developing. Add ?offline to the address to test it."),
       });
       return;
     }
-    const cannot = "This preview can't save the app on the phone. The version on your own web address will.";
+    const cannot = t("This preview can't save the app on the phone. The version on your own web address will.");
     try {
       const framed = window.self !== window.top; // shown inside another page
       if (framed || !("serviceWorker" in navigator) || !window.isSecureContext) throw new Error();
@@ -166,7 +167,7 @@ export function startOffline() {
     try {
       latest = await latestVersion();
     } catch {
-      return stop("No internet connection. Nothing was changed.");
+      return stop(t("No internet connection. Nothing was changed."));
     }
     checkedNow();
 
@@ -180,7 +181,7 @@ export function startOffline() {
         await registration.update();
         const worker = registration.installing ?? registration.waiting;
         if (!worker) {
-          return stop(`Version ${latest.version} is still being published. Try again in a few minutes.`);
+          return stop(t("Version {version} is still being published. Try again in a few minutes.", { version: latest.version }));
         }
         await settled(worker, ["installed", "activating", "activated"]);
         const switched = new Promise((resolve) =>
@@ -190,8 +191,8 @@ export function startOffline() {
       }
     } catch {
       return stop(state.version
-        ? `The download stopped. Version ${state.version} still works. Try again when the connection is better.`
-        : "The download stopped. Try again when the connection is better.");
+        ? t("The download stopped. Version {version} still works. Try again when the connection is better.", { version: state.version })
+        : t("The download stopped. Try again when the connection is better."));
     }
     save("reloaded", { version: latest.version });
     location.reload();
@@ -202,8 +203,8 @@ export function startOffline() {
     const current = state.version === reloaded.version;
     set({
       message: current
-        ? `You have the latest version, ${state.version}.`
-        : `Version ${reloaded.version} is ready. Close the app and open it again to use it.`,
+        ? t("You have the latest version, {version}.", { version: state.version })
+        : t("Version {version} is ready. Close the app and open it again to use it.", { version: reloaded.version }),
     });
   });
 

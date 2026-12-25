@@ -4,9 +4,9 @@
 //
 // And two things to try without a board:
 //
-//   "Speed check"  plays a short film instead of the camera, to measure how
+//   t("Speed check")  plays a short film instead of the camera, to measure how
 //                  fast this phone follows a board
-//   "On my table"  puts a 3D puzzle on any table with something on it
+//   t("On my table")  puts a 3D puzzle on any table with something on it
 
 import { openCamera, CameraProblem } from "./camera.js";
 import { startVision, follow, forget, report } from "./vision-client.js";
@@ -19,7 +19,9 @@ import { solve } from "./solver.js";
 import { directionOf } from "./game.js";
 import { bothHints, GOODBYE, textOf, characterOf } from "./lines.js";
 import { load, save } from "./store.js";
+import { t } from "./i18n.js";
 
+const TITLES = { film: t("Speed check"), table: t("On my table") };
 const PUZZLE = parseGrid(["AA...B", "C..D.B", "CRRD.B", "C..D..", "E...FF", "E.GGG."]).cars;
 const FILM_SHAPE = 1.25; // height divided by width
 // The table fills the screen, whichever way it is held.
@@ -116,7 +118,7 @@ function tableScene() {
 export function createMagicView(voices, settings) {
   const dialog = document.createElement("dialog");
   dialog.className = "match magic";
-  dialog.setAttribute("aria-label", "Magic window");
+  dialog.setAttribute("aria-label", t("Magic window"));
   dialog.innerHTML = `
     <div class="view">
       <div class="camera" style="--shape:${FILM_SHAPE}">
@@ -159,12 +161,13 @@ export function createMagicView(voices, settings) {
   }
 
   function menu() {
-    const lines = Object.values(results).map((r) => r.short);
+    const lines = Object.entries(results).map(([name, { perSecond }]) =>
+      t("{title}: {n} pictures a second.", { title: TITLES[name], n: perSecond }));
     dialog.classList.remove("on");
-    show("What would you like to try?",
-      lines.length ? lines.join(" ") : "Both work without a real board.",
-      [["film", "Speed check"], ["table", "On my table", true],
-        ...(lines.length ? [["copy", "Copy results"]] : []), ["close", "Close"]]);
+    show(t("What would you like to try?"),
+      lines.length ? lines.join(" ") : t("Both work without a real board."),
+      [["film", t("Speed check")], ["table", t("On my table"), true],
+        ...(lines.length ? [["copy", t("Copy results")]] : []), ["close", t("Close")]]);
   }
 
   // ------------------------------------------------- following and drawing
@@ -259,11 +262,10 @@ export function createMagicView(voices, settings) {
 
   function keepResult(name, stats, seconds, extra = "") {
     const perSecond = Math.round(stats.perSecond * 10) / 10;
-    const title = name === "film" ? "Speed check" : "On my table";
+    const title = name === "film" ? "Speed check" : "On my table"; // the long one is for the developer
     results = {
       ...results,
       [name]: {
-        short: `${title}: ${perSecond} pictures a second.`,
         long: `${title}: ${perSecond} pictures/s, ${middleOf(stats.times).toFixed(0)} ms to follow, ` +
           `${middleOf(stats.grab).toFixed(0)} ms to grab, width ${stats.width}, ` +
           `${middleOf(stats.points)} points, lost ${stats.lost} times in ${Math.round(seconds)} s` +
@@ -276,12 +278,12 @@ export function createMagicView(voices, settings) {
   }
 
   async function prepare(mine, way = "back") {
-    show("Getting ready…", "", [[way, "Back"]]);
+    show(t("Getting ready…"), "", [[way, t("Back")]]);
     dialog.classList.add("on");
     try {
       scene ??= createScene(canvas);
     } catch {
-      if (mine === session) fail("This phone can't draw in 3D here.", way);
+      if (mine === session) fail(t("This phone can't draw in 3D here."), way);
       return false;
     }
     try {
@@ -289,7 +291,7 @@ export function createMagicView(voices, settings) {
       await forget();
     } catch {
       if (mine === session) {
-        fail("The camera part of the app isn't on this phone yet. Go online, then tap Reload everything in Settings.", way);
+        fail(t("The camera part of the app isn't on this phone yet. Go online, then tap Reload everything in Settings."), way);
       }
       return false;
     }
@@ -299,7 +301,7 @@ export function createMagicView(voices, settings) {
   function fail(text, way = "back") {
     stop();
     dialog.classList.remove("on");
-    show(text, "", [[way, "Back", true]]);
+    show(text, "", [[way, t("Back"), true]]);
   }
 
   function stop() {
@@ -329,7 +331,7 @@ export function createMagicView(voices, settings) {
       video.loop = false;
       await video.play();
     } catch {
-      if (mine === session) fail("The film can't be played on this phone.");
+      if (mine === session) fail(t("The film can't be played on this phone."));
       return;
     }
     if (mine !== session) return;
@@ -354,8 +356,8 @@ export function createMagicView(voices, settings) {
       markers: () => PRINTED_MARKERS,
       scene: () => filmScene(video.currentTime),
       onPicture(answer, s) {
-        show("Watch the orange car. Does it stay on the board?",
-          `${Math.round(s.perSecond ?? 0)} pictures a second`, [["back", "Stop"]]);
+        show(t("Watch the orange car. Does it stay on the board?"),
+          t("{n} pictures a second", { n: Math.round(s.perSecond ?? 0) }), [["back", t("Stop")]]);
       },
     });
 
@@ -366,9 +368,9 @@ export function createMagicView(voices, settings) {
       const smaller = WIDTHS[WIDTHS.indexOf(width) + 1];
       if (perSecond < GOOD && smaller) return film(smaller); // once more, with less work
       stop();
-      show(perSecond >= GOOD ? "Your phone is fast enough!" : "This phone is a bit slow for it.",
-        `${perSecond} pictures a second. We need ${GOOD}, and the film has 30.`,
-        [["film", "Again"], ["back", "Done", true]]);
+      show(perSecond >= GOOD ? t("Your phone is fast enough!") : t("This phone is a bit slow for it."),
+        t("{n} pictures a second. We need {good}, and the film has 30.", { n: perSecond, good: GOOD }),
+        [["film", t("Again")], ["back", t("Done"), true]]);
     };
   }
 
@@ -387,7 +389,7 @@ export function createMagicView(voices, settings) {
       video.removeAttribute("src");
       camera = await openCamera(video);
     } catch (error) {
-      if (mine === session) fail(error instanceof CameraProblem ? error.message : "The camera didn't start. Please try again.");
+      if (mine === session) fail(error instanceof CameraProblem ? error.message : t("The camera didn't start. Please try again."));
       return;
     }
     if (mine !== session) return camera.close();
@@ -454,24 +456,25 @@ export function createMagicView(voices, settings) {
         }
 
         const speed = good && now - good.at > 1500
-          ? `${Math.round(((s.pictures - good.pictures) * 1000) / (now - good.at))} pictures a second. ` : "";
+          ? `${t("{n} pictures a second.", { n: Math.round(((s.pictures - good.pictures) * 1000) / (now - good.at)) })} ` : "";
         if (answer.missing) {
-          show("Where is the table? Look at it again.",
-            "The puzzle comes back by itself.", [["finish", "Finish"], ["place", "Put it here", true]]);
+          show(t("Where is the table? Look at it again."),
+            t("The puzzle comes back by itself."), [["finish", t("Finish")], ["place", t("Put it here"), true]]);
         } else if (act) {
-          show("Walk around it, go closer, look from the side!",
-            `${speed}${answer.kind === "markers" ? "Holding on to the board." : `Holding on to ${answer.points} points.`}`,
-            [["finish", "Finish"], ...(answer.kind === "table" ? [["again", "Place again", true]] : [])]);
+          show(t("Walk around it, go closer, look from the side!"),
+            `${speed}${answer.kind === "markers" ? t("Holding on to the board.")
+              : t("Holding on to {n} points.", { n: answer.points })}`,
+            [["finish", t("Finish")], ...(answer.kind === "table" ? [["again", t("Place again"), true]] : [])]);
         } else if (answer.view) {
-          show("Now move slowly to one side, and back.",
-            "That shows the app how the table lies. The grid should lie flat on it.", [["finish", "Finish"]]);
+          show(t("Now move slowly to one side, and back."),
+            t("That shows the app how the table lies. The grid should lie flat on it."), [["finish", t("Finish")]]);
         } else if (failed) {
-          show("I can't hold on to this table.",
-            "Put a magazine, a newspaper or a few small things there, look down at them, and tap again.",
-            [["finish", "Finish"], ["place", "Put the puzzle here", true]]);
+          show(t("I can't hold on to this table."),
+            t("Put a magazine, a newspaper or a few small things there, look down at them, and tap again."),
+            [["finish", t("Finish")], ["place", t("Put the puzzle here"), true]]);
         } else {
-          show(good ? "I lost the table. Look at it again, and tap." : "Lay a magazine or a few flat things on a table. Look down at them and tap.",
-            "The app holds on to their patterns.", [["finish", "Finish"], ["place", "Put the puzzle here", true]]);
+          show(good ? t("I lost the table. Look at it again, and tap.") : t("Lay a magazine or a few flat things on a table. Look down at them and tap."),
+            t("The app holds on to their patterns."), [["finish", t("Finish")], ["place", t("Put the puzzle here"), true]]);
         }
       },
     });
@@ -520,7 +523,7 @@ export function createMagicView(voices, settings) {
       camera = await openCamera(video);
     } catch (error) {
       if (mine === session) {
-        fail(error instanceof CameraProblem ? error.message : "The camera didn't start. Please try again.", "close");
+        fail(error instanceof CameraProblem ? error.message : t("The camera didn't start. Please try again."), "close");
       }
       return;
     }
@@ -545,8 +548,8 @@ export function createMagicView(voices, settings) {
         magic.see(answer, now);
         const { say: text, note: small, moved } = magic.texts(answer, now);
         show(text, small, [
-          ["close", game.won() ? "Finish" : "Back", game.won()],
-          ...(moved ? [["moved", "I moved it", true]] : []),
+          ["close", game.won() ? t("Finish") : t("Back"), game.won()],
+          ...(moved ? [["moved", t("I moved it"), true]] : []),
         ]);
       },
     });
@@ -563,9 +566,9 @@ export function createMagicView(voices, settings) {
     ].join("\n");
     try {
       await navigator.clipboard.writeText(text);
-      show("Copied. Paste it in the chat with Claude.", "", [["back", "Back", true]]);
+      show(t("Copied. Paste it in the chat with Claude."), "", [["back", t("Back"), true]]);
     } catch {
-      show("Take a screenshot of this:", text, [["back", "Back", true]]);
+      show(t("Take a screenshot of this:"), text, [["back", t("Back"), true]]);
     }
   }
 
