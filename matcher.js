@@ -1,12 +1,14 @@
 // "Match printed markers": one photo of the empty board, then the person drags
-// four handles onto the corners of the 6 x 6 grid. From that the app works out
+// four handles onto the corners of the grid. From that the app works out
 // where the markers are, so it can use any board.
 
 import { createScanner } from "./scanner.js";
 import { createCornerEditor } from "./corner-editor.js";
 import { PRINTED_MARKERS, measureMarkers } from "./geometry.js";
+import { STANDARD } from "./grid.js";
 
-export function createMatcher({ done }) {
+/** `shape()` is a first guess of its size. done(markers, shape) at the end. */
+export function createMatcher({ shape, done }) {
   const dialog = document.createElement("dialog");
   dialog.className = "match";
   dialog.setAttribute("aria-label", "Match printed markers");
@@ -15,6 +17,7 @@ export function createMatcher({ done }) {
     <div class="sheet">
       <p class="say" role="status"></p>
       <p class="note"></p>
+      <div class="sizes"></div>
       <div class="actions">
         <button type="button" data-do="cancel">Cancel</button>
         <button type="button" data-do="main" class="main"></button>
@@ -25,9 +28,10 @@ export function createMatcher({ done }) {
   const say = dialog.querySelector(".say");
   const note = dialog.querySelector(".note");
   const main = dialog.querySelector('[data-do="main"]');
+  const sizes = dialog.querySelector(".sizes");
 
   let scanner = null;
-  let photo = null; // { markers, grid() } in photo pixels
+  let photo = null; // { markers, grid(), shape() } in photo pixels
 
   function show(text, small, label, off) {
     say.textContent = text;
@@ -38,8 +42,10 @@ export function createMatcher({ done }) {
 
   function scan() {
     photo = null;
+    sizes.innerHTML = "";
     scanner = createScanner(view, {
       markers: () => PRINTED_MARKERS,
+      shape: () => STANDARD,
       guide: () => ({ strict: true }),
       height: () => 0,
       onAdvice: ({ text, canTake }) =>
@@ -58,9 +64,9 @@ export function createMatcher({ done }) {
     const pixels = ([x, y]) => [x * width, y * height];
     const markers = Object.fromEntries(Object.entries(seen.found).map(([id, c]) => [id, c.map(pixels)]));
     const editor = createCornerEditor(view, {
-      picture, grid: seen.grid, onChange: (ok) => { main.disabled = !ok; },
+      picture, grid: seen.grid, shape: shape(), steppers: sizes, onChange: (ok) => { main.disabled = !ok; },
     });
-    photo = { markers, grid: () => editor.grid().map(pixels) };
+    photo = { markers, grid: () => editor.grid().map(pixels), shape: editor.shape };
     show("Drag the four dots onto the corners of the grid.",
       "The yellow lines should lie exactly on the squares of your board.", "Save", false);
   }
@@ -77,10 +83,10 @@ export function createMatcher({ done }) {
   dialog.addEventListener("cancel", () => scanner?.stop());
   main.addEventListener("click", () => {
     if (photo) {
-      const markers = measureMarkers(photo.grid(), photo.markers);
+      const markers = measureMarkers(photo.grid(), photo.markers, photo.shape());
       if (!markers) return;
       close();
-      done(markers);
+      done(markers, photo.shape());
     } else if (scanner?.isOn()) {
       scanner.take();
     } else {

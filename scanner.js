@@ -16,6 +16,8 @@ const PAUSE = 90; // milliseconds between two looks, so the phone stays cool
  *   markers()          where the markers are, see geometry.js
  *   papers()           what is known about hand-made corners, or null; leave
  *                      it out to accept printed markers only
+ *   shape()            { rows, cols, exit } of the board with those markers
+ *   expect()           the same for the drawn board that is most likely
  *   guide()            { limit, strict } for createGuide
  *   height()           height of the car roofs, in squares
  *   onAdvice({ text, canTake, working, stuck })
@@ -95,7 +97,7 @@ export function createScanner(root, options) {
       if (picture) {
         let view;
         try {
-          view = await look(picture, options.markers(), options.papers?.());
+          view = await look(picture, options.markers(), options.papers?.(), options.shape(), options.expect?.());
         } catch {
           view = { found: {}, grid: null, angle: null, crisp: 0 };
         }
@@ -148,11 +150,13 @@ export function createScanner(root, options) {
       let result;
       if (strict) {
         const copy = { ...picture, data: picture.data.slice() };
-        const view = await look(copy, options.markers());
+        const view = await look(copy, options.markers(), undefined, options.shape());
         if (Object.keys(view.found).length === 4) result = { picture, view };
       } else {
         const copy = { ...picture, data: picture.data.slice() };
-        const flat = await flatten(copy, options.markers(), { height: options.height(), papers: options.papers?.() });
+        const flat = await flatten(copy, options.markers(), {
+          height: options.height(), papers: options.papers?.(), shape: options.shape(), expect: options.expect?.(),
+        });
         if (flat || (byHand && options.papers)) result = { picture, flat };
       }
       if (mine !== session) return true;

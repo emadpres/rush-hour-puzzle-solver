@@ -19,6 +19,8 @@ function createVision(cv) {
   const quick = detectorFor(false);
   const exact = detectorFor(true);
 
+  const SIX = { rows: 6, cols: 6 }; // the printed board
+
   // OpenCV objects are not cleaned up by JavaScript. Everything made with
   // `use` inside `tidily` is deleted at the end, also after an error.
   function tidily(work) {
@@ -66,7 +68,7 @@ function createVision(cv) {
    *   angle    how steeply the camera looks down: 90 is straight above
    * }
    */
-  function locate(use, found, markers, picture) {
+  function locate(use, found, markers, picture, { rows, cols } = SIX) {
     const board = [];
     const pixels = [];
     for (const id of Object.keys(found)) {
@@ -100,7 +102,7 @@ function createVision(cv) {
 
     // The camera's position on the board: minus R transposed times t.
     const [x, y, z] = [0, 1, 2].map((i) => -(r[i] * t[0] + r[i + 3] * t[1] + r[i + 6] * t[2]));
-    const angle = Math.atan2(Math.abs(z), Math.hypot(x - 3, y - 3)) * 180 / Math.PI;
+    const angle = Math.atan2(Math.abs(z), Math.hypot(x - cols / 2, y - rows / 2)) * 180 / Math.PI;
 
     // "Up" is towards the camera, whichever way OpenCV counts it.
     const up = Math.sign(z);
@@ -178,7 +180,7 @@ function createVision(cv) {
     return values.length ? values.reduce((a, b) => a + b) / values.length : 0;
   }
 
-  const CORNERS = [[0, 0], [6, 0], [6, 6], [0, 6]];
+  const cornersOf = ({ rows, cols }) => [[0, 0], [cols, 0], [cols, rows], [0, rows]];
   const paper = createPaper(cv, { multiply, invert, project });
 
   /**
@@ -188,13 +190,13 @@ function createVision(cv) {
   function locateDrawn(use, grey, picture, options) {
     const drawn = paper.find(use, grey, options);
     if (!drawn.surface) return { drawn, place: null };
-    const corners = CORNERS.map((c) => project(drawn.surface, c));
-    return { drawn, corners, place: locate(use, { grid: corners }, { grid: CORNERS }, picture) };
+    const corners = cornersOf(drawn).map((c) => project(drawn.surface, c));
+    return { drawn, corners, place: locate(use, { grid: corners }, { grid: cornersOf(drawn) }, picture, drawn) };
   }
 
   /** Squares around the four corners, to judge how crisp a drawn board is. */
-  function patches(corners) {
-    const cell = Math.hypot(corners[1][0] - corners[0][0], corners[1][1] - corners[0][1]) / 6;
+  function patches(corners, { cols }) {
+    const cell = Math.hypot(corners[1][0] - corners[0][0], corners[1][1] - corners[0][1]) / cols;
     const r = cell * 0.35;
     return Object.fromEntries(corners.map(([x, y], i) =>
       [i, [[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r]]]));
@@ -207,15 +209,15 @@ function createVision(cv) {
 
     /**
      * What car-reader.js needs, from a picture where the board is known.
-     * `surface` is the homography from squares to parts of the picture, `sign`
-     * the one that came with the last answer.
+     * `board` is { surface, rows, cols }, with the homography from squares to
+     * parts of the picture. `sign` is the one that came with the last answer.
      */
-    read(picture, surface, sign = 0) {
+    read(picture, { surface, rows, cols }, sign = 0) {
       return tidily((use) => {
         const colour = use(new cv.Mat(picture.height, picture.width, cv.CV_8UC4));
         colour.data.set(picture.data);
         const pixels = surface.map((v, i) => (i < 3 ? v * picture.width : i < 6 ? v * picture.height : v));
-        return paper.borders(use, colour, pixels, { cell: 34, sign });
+        return paper.borders(use, colour, { surface: pixels, rows, cols }, { cell: 34, sign });
       });
     },
 
@@ -227,21 +229,22 @@ function createVision(cv) {
      * Without printed markers it looks for a drawn board, unless `papers` is
      * undefined. `papers` is null, or what is known about the papers, see
      * paper.js. `drawn` is then true, and `found` has the 4 grid corners, or
-     * the few papers that were seen.
+     * the few papers that were seen. `shape` is the size of a board with
+     * printed markers, and `expect` what a drawn one probably has.
      */
-    look(picture, markers, papers) {
+    look(picture, markers, papers, shape = SIX, expect = SIX) {
       return tidily((use) => {
         const { grey } = greyOf(use, picture);
         const found = findMarkers(use, grey, quick, markers);
         const part = ([x, y]) => [x / picture.width, y / picture.height];
         if (papers !== undefined && Object.keys(found).length < 2) {
-          const { drawn, corners, place } = locateDrawn(use, grey, picture, { papers });
+          const { drawn, corners, place } = locateDrawn(use, grey, picture, { papers, expect });
           if (place) {
             return {
               found: Object.fromEntries(corners.map((c, i) => [i, [part(c)]])),
               grid: corners.map(part), angle: Math.round(place.angle * 10) / 10, drawn: true,
               crisp: Math.round(crispness(use, grey, drawn.dice
-                ? Object.fromEntries(drawn.dice.map((c, i) => [i, c])) : patches(corners)) * 100) / 100,
+                ? Object.fromEntries(drawn.dice.map((c, i) => [i, c])) : patches(corners, drawn)) * 100) / 100,
             };
           }
           if (drawn.seen.length) {
@@ -252,10 +255,10 @@ function createVision(cv) {
           }
         }
         const place = Object.keys(found).length >= 2
-          ? locate(use, found, markers, picture) : null;
+          ? locate(use, found, markers, picture, shape) : null;
         return {
           found: Object.fromEntries(Object.entries(found).map(([id, c]) => [id, c.map(part)])),
-          grid: place && [[0, 0], [6, 0], [6, 6], [0, 6]].map((c) => part(project(place.surface, c))),
+          grid: place && cornersOf(shape).map((c) => part(project(place.surface, c))),
           angle: place && Math.round(place.angle * 10) / 10,
           crisp: Math.round(crispness(use, grey, found) * 100) / 100,
           drawn: false,
@@ -264,50 +267,60 @@ function createVision(cv) {
     },
 
     /**
-     * Turns the final photo into a square picture seen from straight above, at
-     * the height of the car roofs. Returns null if it can't find the board.
-     * `height` is the car height in squares, `size` the result in pixels.
+     * Turns the final photo into a picture seen from straight above, at the
+     * height of the car roofs. Returns null if it can't find the board.
+     * `height` is the car height in squares, `cell` how many pixels a square
+     * gets. `shape` is the size of a board with printed markers, or with
+     * `grid`, and `expect` what a drawn one probably has.
      *
      * `grid` says where the 4 corners are, in parts of the picture, instead of
      * looking for them. `papers` is as in look(). A drawn board is taken at
      * the height of the paper, so its lines fit.
      *
-     * The result also has what car-reader.js needs to find the cars, and
-     * `grid`, `sure` (false when the corners are only a
-     * guess) and `dice` (the 4 papers, or null), in parts of the picture.
+     * The result also has what car-reader.js needs to find the cars, `rows`,
+     * `cols` and `exit` (the row with the arrow, or null), `grid`, `sure`
+     * (false when the corners are only a guess) and `dice` (the 4 papers, or
+     * null), in parts of the picture.
      */
-    flatten(picture, markers, { height = 0, size = 600, papers, grid = null } = {}) {
+    flatten(picture, markers, { height = 0, cell = 100, papers, grid = null, shape = SIX, expect = SIX } = {}) {
       return tidily((use) => {
         const { colour, grey } = greyOf(use, picture);
         const part = ([x, y]) => [x / picture.width, y / picture.height];
         let place = null;
         let sure = true;
         let dice = null;
+        let board = shape;
         const found = grid ? {} : findMarkers(use, grey, exact, markers);
         if (Object.keys(found).length >= 3) {
-          place = locate(use, found, markers, picture);
+          place = locate(use, found, markers, picture, shape);
         } else if (grid || papers !== undefined) {
           height = 0;
-          const seen = locateDrawn(use, grey, picture, { papers, cell: 48 });
+          const seen = locateDrawn(use, grey, picture, { papers, expect, detail: 288 });
           dice = seen.drawn.dice;
-          sure = Boolean(grid) || seen.drawn.sure;
-          place = grid ? locate(use, { grid: grid.map(([x, y]) => [x * picture.width, y * picture.height]) },
-            { grid: CORNERS }, picture) : seen.place;
+          if (grid) {
+            const corners = grid.map(([x, y]) => [x * picture.width, y * picture.height]);
+            place = locate(use, { grid: corners }, { grid: cornersOf(shape) }, picture, shape);
+            board = { ...shape, exit: place && paper.exitOf(use, grey, { ...shape, surface: place.surface }) };
+          } else {
+            sure = seen.drawn.sure;
+            board = seen.drawn;
+            place = seen.place;
+          }
         }
         if (!place) return null;
+        const { rows, cols, exit = null } = board;
         // From result pixels to board squares to photo pixels.
-        const scale = 6 / size;
-        const map = multiply(place.at(height), [scale, 0, 0, 0, scale, 0, 0, 0, 1]);
+        const map = multiply(place.at(height), [1 / cell, 0, 0, 0, 1 / cell, 0, 0, 0, 1]);
         const matrix = use(cv.matFromArray(3, 3, cv.CV_64F, map));
         const flat = use(new cv.Mat());
-        cv.warpPerspective(colour, flat, matrix, new cv.Size(size, size),
+        cv.warpPerspective(colour, flat, matrix, new cv.Size(cols * cell, rows * cell),
           cv.INTER_LINEAR | cv.WARP_INVERSE_MAP);
         return {
-          data: new Uint8ClampedArray(flat.data), width: size, height: size,
+          data: new Uint8ClampedArray(flat.data), width: cols * cell, height: rows * cell, rows, cols, exit,
           angle: Math.round(place.angle * 10) / 10,
-          grid: CORNERS.map((c) => part(project(place.surface, c))),
+          grid: cornersOf(board).map((c) => part(project(place.surface, c))),
           sure, dice: dice && dice.map((corners) => corners.map(part)),
-          ...paper.borders(use, colour, place.surface),
+          ...paper.borders(use, colour, { surface: place.surface, rows, cols }),
         };
       });
     },

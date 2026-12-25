@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseGrid, applyMove, toGrid, isSolved } from "../grid.js";
+import { parseGrid, applyMove, toGrid, isSolved, shapeOf, STANDARD } from "../grid.js";
 import { solve } from "../solver.js";
 import { readCars } from "../car-reader.js";
+import { cornersOf } from "../geometry.js";
 import { createWatcher } from "../watcher.js";
 import { createMagicBoard } from "../magic-board.js";
 import { textOf } from "../lines.js";
@@ -20,32 +21,44 @@ function look(photo, read, options = {}) {
   const v = answer.view;
   return {
     ...answer,
-    cars: read && v ? vision.read(photo, [v[0], v[1], v[3], v[4], v[5], v[7], v[8], v[9], v[11]]) : null,
+    cars: read && v ? vision.read(photo, {
+      surface: [v[0], v[1], v[3], v[4], v[5], v[7], v[8], v[9], v[11]], rows: answer.rows, cols: answer.cols,
+    }) : null,
   };
 }
 
-test("follows a drawn board and sees every move, with a hand in the way", () => {
+const SIX = {
+  name: "6 x 6", cars: EASY, shape: STANDARD, board: { paper: "squared" },
+  script: [{ at: 1.5, move: { id: "L", delta: 1 } }, { at: 5, move: { id: "A", delta: -1 } }],
+};
+// Like the first real board: seven rows, torn paper cars, an arrow.
+const SEVEN = {
+  name: "7 rows of 6", cars: parseGrid(["......", "..A...", "..A...", "RRA...", "...B..", "...B..", "...B.."]).cars,
+  shape: { rows: 7, cols: 6, exit: 3 }, board: { torn: true, arrow: true },
+  script: [{ at: 1.5, move: { id: "A", delta: -1 } }, { at: 5, move: { id: "R", delta: 3 } }],
+};
+for (const { name, cars, shape, board, script } of [SIX, SEVEN]) test(`follows a drawn board and sees every move, with a hand in the way: ${name}`, () => {
   tracker.forget();
-  const script = [{ at: 1.5, move: { id: "L", delta: 1 } }, { at: 5, move: { id: "A", delta: -1 } }];
-  const film = filmGame(cv, { cars: EASY, script, board: { paper: "squared" } });
-  let known = EASY;
-  const watcher = createWatcher(known);
+  const film = filmGame(cv, { cars, script, board, shape, camera: () => (shape.rows > 6 ? { away: 16.5 } : {}) });
+  let known = cars;
+  const watcher = createWatcher(known, shape);
   const seen = [];
   for (let i = 0; i < 8.5 * FPS; i++) {
     const t = i / FPS;
     const { photo, grid } = film.frame(t);
-    const answer = look(photo, i % 4 === 0);
+    const answer = look(photo, i % 4 === 0, shape === STANDARD ? {} : { shape });
     assert.ok(answer.view, `picture ${i}`);
+    assert.deepEqual([answer.rows, answer.cols], [shape.rows, shape.cols]);
     grid.forEach((corner, k) => {
-      const [u, v] = project(answer.view, [...[[0, 0], [6, 0], [6, 6], [0, 6]][k], 0]);
+      const [u, v] = project(answer.view, [...cornersOf(shape)[k], 0]);
       const real = photo.see([...corner, 0]);
       const off = Math.hypot(u * photo.width - real[0], v * photo.height - real[1]);
       assert.ok(off < 9, `picture ${i}: ${off.toFixed(1)} pixels off`);
     });
-    const change = answer.cars && watcher.see(readCars(answer.cars), t * 1000);
+    const change = answer.cars && watcher.see(readCars(answer.cars, { exit: shape.exit }), t * 1000);
     if (change) {
       seen.push(change.move);
-      known = applyMove(known, change.move);
+      known = applyMove(known, change.move, shape);
       watcher.know(known);
     }
   }
@@ -86,7 +99,7 @@ function gameOf(cars) {
   };
   return {
     cars: () => now, step: () => plan[0] ?? null, thinking: () => false, won: () => isSolved(now),
-    call: (car) => `car ${car.id}`, howTo: (car, delta) => `${delta}`,
+    shape: () => STANDARD, call: (car) => `car ${car.id}`, howTo: (car, delta) => `${delta}`,
     move: (step) => set(applyMove(now, step)), replace: set,
   };
 }

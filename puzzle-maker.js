@@ -3,7 +3,7 @@
 
 import { LEVELS } from "./generator.js";
 import { STARTERS } from "./starters.js";
-import { parseGrid } from "./grid.js";
+import { parseGrid, sameShape, shapeOf, toShape, STANDARD } from "./grid.js";
 import { createWorker } from "./worker-client.js";
 import { load, save } from "./store.js";
 
@@ -17,12 +17,14 @@ export function createPuzzleMaker(settings) {
   let wanted = "easy"; // filled first
   let impossible = new Set(); // levels these cars can't make
   let working = false;
-  let round = 0; // changes when the list of cars changes
+  let round = 0; // changes when the list of cars or the board changes
+  const shape = () => toShape(settings.get().board.shape);
 
   for (const { id } of LEVELS) ready[id] ??= [];
 
-  /** Can this puzzle be built with the cars in Settings? */
+  /** Can this puzzle be built with the cars and the board in Settings? */
   function fits(puzzle) {
+    if (!sameShape(shapeOf(puzzle.grid), shape())) return false;
     const owned = new Map(settings.get().cars.map((car) => [car.id, car.len]));
     return parseGrid(puzzle.grid).cars.every((car) => owned.get(car.id) === car.len);
   }
@@ -40,7 +42,7 @@ export function createPuzzleMaker(settings) {
     const thisRound = round;
     let puzzles = [];
     try {
-      puzzles = await run({ type: "make", owned: settings.get().cars, level, ms: SEARCH });
+      puzzles = await run({ type: "make", owned: settings.get().cars, level, ms: SEARCH, shape: shape() });
     } catch {
       // Treated like a search that found nothing.
     }
@@ -60,6 +62,10 @@ export function createPuzzleMaker(settings) {
 
   function tidyReady() {
     for (const { id } of LEVELS) ready[id] = ready[id].filter(fits);
+    const empty = LEVELS.every(({ id }) => ready[id].length === 0);
+    if (empty && sameShape(shape(), STANDARD)) {
+      for (const { id } of LEVELS) ready[id] = STARTERS[id].filter(fits);
+    }
     save("ready", ready);
   }
 
@@ -78,8 +84,8 @@ export function createPuzzleMaker(settings) {
       return puzzle;
     },
     isImpossible: (level) => impossible.has(level),
-    /** Call this after the list of cars in Settings changed. */
-    carsChanged() {
+    /** Call this after the cars or the board in Settings changed. */
+    changed() {
       round++;
       impossible = new Set();
       tidyReady();

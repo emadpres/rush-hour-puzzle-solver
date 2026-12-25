@@ -40,9 +40,15 @@ export function randomNumbers(seed) {
   };
 }
 
-/** A random valid grid with the escaping car in the third row. */
-export function randomGrid(random, wanted) {
-  const rows = Array.from({ length: 6 }, () => Array(6).fill("."));
+/** Boards that aren't 6 x 6. The first one is the real board from the photos. */
+export const SHAPES = [
+  { rows: 7, cols: 6, exit: 3 }, { rows: 5, cols: 7, exit: 1 }, { rows: 4, cols: 4, exit: 0 },
+  { rows: 6, cols: 8, exit: 5 }, { rows: 8, cols: 8, exit: 3 },
+];
+
+/** A random valid grid with the escaping car in the row with the exit. */
+export function randomGrid(random, wanted, shape = { rows: 6, cols: 6, exit: 2 }) {
+  const rows = Array.from({ length: shape.rows }, () => Array(shape.cols).fill("."));
   const below = (n) => Math.floor(random() * n);
   const place = (id, row, col, len, horizontal) => {
     const cells = Array.from({ length: len }, (_, i) =>
@@ -53,14 +59,14 @@ export function randomGrid(random, wanted) {
     return true;
   };
 
-  place("R", 2, below(4), 2, true);
-  const letters = "ABCDEFGHIJKLM";
+  place("R", shape.exit, below(shape.cols - 2), 2, true);
+  const letters = "ABCDEFGHIJKLMNOPQSTUVWXYZ";
   let placed = 0;
   for (let i = 0; i < 100 && placed < wanted; i++) {
     const len = random() < 0.3 ? 3 : 2;
     const horizontal = random() < 0.5;
-    const along = below(7 - len);
-    const lane = below(6);
+    const along = below((horizontal ? shape.cols : shape.rows) + 1 - len);
+    const lane = below(horizontal ? shape.rows : shape.cols);
     const [row, col] = horizontal ? [lane, along] : [along, lane];
     if (place(letters[placed], row, col, len, horizontal)) placed++;
   }

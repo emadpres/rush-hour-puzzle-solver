@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseGrid } from "../grid.js";
-import { PRINTED_MARKERS, GRID_CORNERS, measureMarkers } from "../geometry.js";
+import { PRINTED_MARKERS, cornersOf, measureMarkers } from "../geometry.js";
 import { createGuide } from "../guide.js";
 import { loadVision, takePhoto } from "./scene.js";
 import { drawBoard, EDGE } from "./drawing.js";
@@ -9,6 +9,8 @@ import { SAMPLE, randomNumbers } from "./boards.js";
 
 const { cv, vision } = await loadVision();
 const cars = parseGrid(SAMPLE).cars;
+const SIX = { rows: 6, cols: 6 };
+const CORNERS = cornersOf(SIX);
 
 /** The worst corner, in squares, or null when the board wasn't found. */
 function cornersOff(photo, grid, seen) {
@@ -83,23 +85,23 @@ test("remembers where papers lie around a board without dark lines", () => {
   const first = photoOf({ angle: 80, around: 10 });
   const flat = vision.flatten(first, PRINTED_MARKERS, { papers: null });
   assert.ok(flat && !flat.sure, "it can only guess");
-  assert.ok(cornersOff(first, GRID_CORNERS, flat.grid) < 0.8, "a useful first guess");
+  assert.ok(cornersOff(first, CORNERS, flat.grid) < 0.8, "a useful first guess");
 
   // A person shows the corners.
-  const grid = GRID_CORNERS.map((c) => first.see([...c, 0]).map((v, k) => v / [1080, 1350][k]));
+  const grid = CORNERS.map((c) => first.see([...c, 0]).map((v, k) => v / [1080, 1350][k]));
   const shown = vision.flatten(first, {}, { grid, papers: null });
   assert.ok(shown.sure);
-  const papers = Object.values(measureMarkers(grid, shown.dice));
+  const papers = { corners: Object.values(measureMarkers(grid, shown.dice, SIX)), ...SIX };
 
   const next = photoOf({ angle: 63, around: 200 });
   const again = vision.flatten(next, PRINTED_MARKERS, { papers });
   assert.ok(again.sure);
-  assert.ok(cornersOff(next, GRID_CORNERS, again.grid) < 0.12);
+  assert.ok(cornersOff(next, CORNERS, again.grid) < 0.12);
   // From another board, the papers lie differently.
   const other = drawBoard(cv, randomNumbers(99), { grid: false, corners: "loose", lines: [205, 182, 143] });
   const elsewhere = takePhoto(cv, { ground: other.ground, edge: EDGE, away: 19, width: 1080, tall: 1350 });
   const moved = vision.flatten(elsewhere, PRINTED_MARKERS, { papers });
-  assert.ok(!moved.sure || cornersOff(elsewhere, GRID_CORNERS, moved.grid) < 0.12, "never a wrong one");
+  assert.ok(!moved.sure || cornersOff(elsewhere, CORNERS, moved.grid) < 0.12, "never a wrong one");
   ground.delete();
   other.ground.delete();
 });

@@ -41,6 +41,7 @@ function createTracker(cv, findMarkers, paper = null) {
   let kept = []; // { grey, surface, spots }, see "lining up with kept pictures"
   let missing = 0; // how many pictures ago the table was lost, or 0
   let kind = null; // "markers", "table" or "board": a drawn one
+  let size = { rows: 6, cols: 6 }; // of the board
   let adrift = 0; // how often in a row lining up with kept pictures failed
   let count = 0;
 
@@ -170,8 +171,8 @@ function createTracker(cv, findMarkers, paper = null) {
   // the markers.
   function addCrossings(grey) {
     points = points.filter((p) => p.fixed);
-    for (let x = 0; x <= 6; x++) {
-      for (let y = 0; y <= 6; y++) {
+    for (let x = 0; x <= size.cols; x++) {
+      for (let y = 0; y <= size.rows; y++) {
         const at = project(surface, [x, y]);
         if (at[0] > 8 && at[1] > 8 && at[0] < grey.cols - 8 && at[1] < grey.rows - 8) {
           points.push({ on: [x, y], at, fixed: false });
@@ -404,12 +405,15 @@ function createTracker(cv, findMarkers, paper = null) {
 
   // --------------------------------------------------------- a drawn board
 
+  const corners = () => [[0, 0], [size.cols, 0], [size.cols, size.rows], [0, size.rows]];
+
   /** Looks for a board without printed markers, and starts to follow it. */
-  function startBoard(use, grey, papers) {
-    const found = paper.find(use, grey, { papers });
+  function startBoard(use, grey, papers, shape) {
+    const found = paper.find(use, grey, { papers, shape });
     if (!found.surface || !found.sure) return;
     letGo();
     surface = found.surface;
+    size = { rows: found.rows, cols: found.cols };
     addSpots(use, grey);
     if (points.length < FEWEST * 1.5) {
       letGo();
@@ -424,10 +428,10 @@ function createTracker(cv, findMarkers, paper = null) {
    * don't fit any more, the drawn lines say where the board is.
    */
   function renewBoard(use, grey) {
-    const found = paper.snap(use, grey, surface);
+    const found = paper.adjust(use, grey, { surface, ...size });
     if (!found?.sure) return;
     // Only a small correction can be right.
-    const off = Math.max(...[[0, 0], [6, 0], [6, 6], [0, 6]].map((corner) => {
+    const off = Math.max(...corners().map((corner) => {
       const [a, b] = [project(surface, corner), project(found.surface, corner)];
       return Math.hypot(a[0] - b[0], a[1] - b[1]);
     }));
@@ -557,7 +561,7 @@ function createTracker(cv, findMarkers, paper = null) {
     // Hand-drawn squares aren't square enough to learn anything from.
     if (kind === "board") return;
     // Four spots that are spread over the board, to compare views with.
-    const spots = kind === "markers" ? [[0, 0], [6, 0], [6, 6], [0, 6]]
+    const spots = kind === "markers" ? corners()
       : [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]].map(([x, y]) => [x * picture.width, y * picture.height]);
     const shape = (view) => spots.map((spot) => project(view, spot));
     const now = shape(surface);
@@ -686,13 +690,14 @@ function createTracker(cv, findMarkers, paper = null) {
 
     /**
      * picture: { data, width, height, longSide }, 4 bytes per pixel
-     * options: { markers, up, sensed, board, papers }
+     * options: { markers, up, sensed, board, papers, shape }
      *   markers  where they are on the board, or null to ignore markers
      *   board    also look for a board without markers, see paper.js
      *   papers   what is known about its corner papers, or null
+     *   shape    { rows, cols } of the board, or null for any
      *   up       place the board on the table now, see placeOnTable
      *
-     * Returns { view, kind, missing, points, lens, settled, spread, corrected, used }
+     * Returns { view, kind, rows, cols, missing, points, lens, settled, spread, corrected, used }
      *   view       null when nothing is followed
      *   missing    whether it is looking for a table that it lost
      *   settled    whether it knows how the table lies
@@ -700,7 +705,7 @@ function createTracker(cv, findMarkers, paper = null) {
      *   corrected  how far off the pictures say the first idea was, in degrees
      *   used       how much of that was believed, in degrees
      */
-    step(picture, { markers = null, up = null, sensed = true, board = false, papers = null } = {}) {
+    step(picture, { markers = null, up = null, sensed = true, board = false, papers = null, shape = null } = {}) {
       return tidily((use) => {
         const colour = use(new cv.Mat(picture.height, picture.width, cv.CV_8UC4));
         colour.data.set(picture.data);
@@ -715,17 +720,18 @@ function createTracker(cv, findMarkers, paper = null) {
 
         follow(use, grey);
         const due = count % FIND_MARKERS_EVERY === 0 || (kind === "markers" && points.length < 12);
+        if (shape && kind === null) size = { rows: shape.rows, cols: shape.cols };
         const seen = markers && (kind === null || kind === "markers") && due &&
           useMarkers(findMarkers(use, grey, markers), markers);
 
-        if (board && kind === null && count % FIND_BOARD_EVERY === 0) startBoard(use, grey, papers);
+        if (board && kind === null && count % FIND_BOARD_EVERY === 0) startBoard(use, grey, papers, shape);
         else if (up && kind !== "markers") {
           placeOnTable(use, grey, picture, up, sensed);
         } else if (missing) {
           // A drawn board may also be found afresh, when the cars have moved
           // too much to know it again.
           if (missing++ % 2 === 1) search(use, grey);
-          else if (kind === "board" && missing % 6 === 0) startBoard(use, grey, papers);
+          else if (kind === "board" && missing % 6 === 0) startBoard(use, grey, papers, shape);
         } else if (kind) {
           const next = fit(use);
           if (next) surface = next;
@@ -745,7 +751,7 @@ function createTracker(cv, findMarkers, paper = null) {
         before = grey;
         count++;
         return {
-          view: surface && solidView(picture), kind, missing: missing > 0, points: points.length,
+          view: surface && solidView(picture), kind, ...size, missing: missing > 0, points: points.length,
           lens: table?.lens ?? lens,
           settled: table?.settled ?? true,
           spread: table?.spread ?? 0,

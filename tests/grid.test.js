@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseGrid, applyMove, toGrid, isSolved } from "../grid.js";
+import { parseGrid, applyMove, toGrid, isSolved, shapeOf, toShape, changeShape, STANDARD } from "../grid.js";
 import { SAMPLE, HARD } from "./boards.js";
 
 const codes = (grid, settings) =>
@@ -26,7 +26,7 @@ test("a grid survives being read and drawn again", () => {
 });
 
 test("reports a grid of the wrong size", () => {
-  assert.deepEqual(codes(SAMPLE.slice(1)), ["wrong-size"]);
+  assert.deepEqual(codes(SAMPLE.slice(3)), ["wrong-size"]);
   assert.deepEqual(codes(withRows({ 0: "AA" })), ["wrong-size"]);
   assert.deepEqual(codes(undefined), ["wrong-size"]);
 });
@@ -94,4 +94,32 @@ test("applyMove refuses illegal moves", () => {
 test("isSolved is true only at the exit", () => {
   assert.equal(isSolved(parseGrid(SAMPLE).cars), false);
   assert.equal(isSolved([{ id: "R", row: 2, col: 4, len: 2, horizontal: true }]), true);
+});
+
+test("a board of any size from 4 to 9 squares", () => {
+  const tall = ["......", "..A...", "..A.BB", "RRA...", "...C..", "...C..", "...C.."];
+  const shape = shapeOf(tall);
+  assert.deepEqual(shape, { rows: 7, cols: 6, exit: 3 });
+  const { cars, problems } = parseGrid(tall);
+  assert.deepEqual(problems, [], "the exit of seven rows is in the fourth");
+  assert.deepEqual(toGrid(cars, shape), tall);
+  assert.equal(toGrid(applyMove(cars, { id: "A", delta: 3 }, shape), shape)[6], "..AC..");
+  assert.throws(() => applyMove(cars, { id: "A", delta: 4 }, shape), /leave the board/);
+  const away = [{ id: "R", row: 3, col: 5, len: 2, horizontal: true }];
+  assert.equal(isSolved(away, { rows: 7, cols: 7, exit: 3 }), true);
+  assert.equal(isSolved(away, { rows: 7, cols: 8, exit: 3 }), false);
+  assert.deepEqual(codes(Array(10).fill("......")), ["wrong-size"]);
+  assert.deepEqual(codes(Array(3).fill("......")), ["wrong-size"]);
+});
+
+test("shapes that were saved or changed always make sense", () => {
+  for (const bad of [null, undefined, {}, { rows: 3, cols: 6, exit: 1 }, { rows: "7", cols: 6 }]) {
+    assert.deepEqual(toShape(bad), STANDARD);
+  }
+  assert.deepEqual(toShape({ rows: 7, cols: 6, exit: 9 }), { rows: 7, cols: 6, exit: 3 });
+  assert.deepEqual(changeShape(STANDARD, "rows", 1), { rows: 7, cols: 6, exit: 3 }, "stays in the middle");
+  assert.deepEqual(changeShape({ rows: 7, cols: 6, exit: 6 }, "rows", -1), { rows: 6, cols: 6, exit: 5 });
+  assert.deepEqual(changeShape({ rows: 9, cols: 4, exit: 0 }, "rows", 1), { rows: 9, cols: 4, exit: 0 });
+  assert.deepEqual(changeShape({ rows: 9, cols: 4, exit: 0 }, "cols", -1), { rows: 9, cols: 4, exit: 0 });
+  assert.deepEqual(changeShape({ rows: 9, cols: 4, exit: 0 }, "exit", -1), { rows: 9, cols: 4, exit: 0 });
 });

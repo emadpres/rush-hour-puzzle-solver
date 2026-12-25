@@ -8,15 +8,19 @@ import { createPuzzleMaker } from "./puzzle-maker.js";
 import { createVoices } from "./voices.js";
 import { createMagicView } from "./magic-view.js";
 import { DEFAULT_CARS } from "./palette.js";
+import { STANDARD, sameShape, toShape } from "./grid.js";
 import { load, save } from "./store.js";
 
 const DEFAULTS = {
   showEverything: true,
   cars: DEFAULT_CARS,
-  // Sizes of the printed A4 board. `markers` is null for that board, or what
-  // "Match printed markers" measured on another one. `papers` is the same for
-  // four hand-made corners, once somebody showed where the grid is.
-  board: { cellCm: 2.5, carHeightCm: 1, markers: null, papers: null },
+  // Sizes of the printed A4 board. `shape` is the board that was scanned last,
+  // or chosen here. `markers` is null for the printed board, or what "Match
+  // printed markers" measured on another one, which has `markerShape`. `papers`
+  // is the same for four hand-made corners, see toPapers() in geometry.js.
+  board: {
+    cellCm: 2.5, carHeightCm: 1, shape: STANDARD, markers: null, markerShape: STANDARD, papers: null,
+  },
   // Talking cars: bubbles, sound, and whose voice: "phone" or "mine".
   talk: { on: true, sound: true, voice: "phone" },
 };
@@ -24,13 +28,16 @@ let values = { ...DEFAULTS, ...load("settings", {}) };
 const settings = {
   get: () => values,
   set(changes) {
+    const before = toShape(values.board.shape);
     values = { ...values, ...changes };
     save("settings", values);
     showSound();
-    if (changes.cars) {
-      maker.carsChanged();
-      puzzleTab.carsChanged();
-    } else {
+    if (changes.cars || !sameShape(before, toShape(values.board.shape))) {
+      maker.changed();
+      puzzleTab.changed();
+    }
+    if (!changes.cars) {
+      settingsTab.boardChanged();
       solveTab.refresh();
       puzzleTab.refresh();
     }

@@ -4,7 +4,7 @@
 // Percentages in a transform refer to the car's own size, which is why a
 // column is divided by the car's length below.
 
-import { SIZE, DEFAULT_EXIT_ROW } from "./grid.js";
+import { STANDARD, sameShape } from "./grid.js";
 import { carBetween, freeRange, directionOf } from "./game.js";
 import { colourOf, nameOf } from "./palette.js";
 import { carArt } from "./car-art.js";
@@ -21,6 +21,7 @@ const TURN = { right: 0, down: 90, left: 180, up: 270 };
  *   onRemove(id)        a car was tapped while editing
  *   onMove({id,delta})  a car was slid while playing
  *   onShort()           only one cell was drawn
+ *   onExit(row)         somebody tapped next to a row while editing
  * }
  */
 export function createBoard(root, handlers) {
@@ -28,7 +29,7 @@ export function createBoard(root, handlers) {
     <div class="lot">
       <div class="bays"></div>
       <div class="cars"></div>
-      <div class="exit" style="--row:${DEFAULT_EXIT_ROW}" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="exit" aria-hidden="true"><i></i><i></i><i></i></div>
     </div>
     <p class="bubble" aria-hidden="true" hidden></p>`;
   const lot = root.querySelector(".lot");
@@ -43,14 +44,29 @@ export function createBoard(root, handlers) {
   let anchor = null; // first cell of a car being placed with two taps
   let gesture = null;
 
-  for (let i = 0; i < SIZE * SIZE; i++) {
-    const bay = document.createElement("button");
-    bay.type = "button";
-    bay.className = "bay";
-    bay.tabIndex = -1;
-    bays.append(bay);
+  let size = null; // { rows, cols, exit }
+  const bayAt = (row, col) => bays.children[row * size.cols + col];
+
+  /** How many squares there are, and which row has the exit. */
+  function setShape(next) {
+    if (size && sameShape(size, next)) return;
+    const { rows, cols, exit } = next;
+    const other = rows !== size?.rows || cols !== size?.cols;
+    size = { rows, cols, exit };
+    root.style.setProperty("--rows", rows);
+    root.style.setProperty("--cols", cols);
+    root.style.setProperty("--exit", exit);
+    if (!other) return;
+    hush();
+    bays.replaceChildren(...Array.from({ length: rows * cols }, () => {
+      const bay = document.createElement("button");
+      bay.type = "button";
+      bay.className = "bay";
+      bay.tabIndex = -1;
+      return bay;
+    }));
+    setCars([], { animate: false }); // their sizes are parts of the board
   }
-  const bayAt = (row, col) => bays.children[row * SIZE + col];
 
   // ---------------------------------------------------------------- drawing
 
@@ -62,9 +78,9 @@ export function createBoard(root, handlers) {
     element.style.transform = `translate3d(${x * 100}%, ${y * 100}%, 0)`;
   }
 
-  function shape(element, car) {
-    element.style.width = `${((car.horizontal ? car.len : 1) / SIZE) * 100}%`;
-    element.style.height = `${((car.horizontal ? 1 : car.len) / SIZE) * 100}%`;
+  function fit(element, car) {
+    element.style.width = `${((car.horizontal ? car.len : 1) / size.cols) * 100}%`;
+    element.style.height = `${((car.horizontal ? 1 : car.len) / size.rows) * 100}%`;
   }
 
   function setCars(next, { animate = true } = {}) {
@@ -88,7 +104,7 @@ export function createBoard(root, handlers) {
         element.dataset.id = car.id;
         element.setAttribute("role", "button");
         element.innerHTML = carArt(colourOf(car.id), car.len, car.horizontal);
-        shape(element, car);
+        fit(element, car);
         place(element, car);
         layer.append(element);
         entry = { element, car };
@@ -113,8 +129,8 @@ export function createBoard(root, handlers) {
   }
 
   function describeBays() {
-    for (let row = 0; row < SIZE; row++) {
-      for (let col = 0; col < SIZE; col++) {
+    for (let row = 0; row < size.rows; row++) {
+      for (let col = 0; col < size.cols; col++) {
         const id = carAt(row, col);
         const bay = bayAt(row, col);
         bay.setAttribute("aria-label",
@@ -122,7 +138,7 @@ export function createBoard(root, handlers) {
         bay.disabled = mode !== "edit";
       }
     }
-    if (mode === "edit" && !bays.querySelector('[tabindex="0"]')) bayAt(0, 0).tabIndex = 0;
+    if (mode === "edit" && bays.children.length && !bays.querySelector('[tabindex="0"]')) bayAt(0, 0).tabIndex = 0;
   }
 
   function carAt(row, col) {
@@ -151,7 +167,7 @@ export function createBoard(root, handlers) {
       ghost.className = "ghost";
       const direction = directionOf(target.car, target.delta);
       ghost.innerHTML = `<span style="transform:rotate(${TURN[direction]}deg)">${ARROW}</span>`;
-      shape(ghost, target.car);
+      fit(ghost, target.car);
       place(ghost, target.car, target.delta);
       layer.append(ghost);
     }
@@ -172,7 +188,7 @@ export function createBoard(root, handlers) {
     bubble.hidden = false;
 
     const { car } = entry;
-    const cell = bays.clientWidth / SIZE;
+    const cell = bays.clientWidth / size.cols;
     const [left, top] = [bays.offsetLeft + lot.offsetLeft, bays.offsetTop + lot.offsetTop];
     const [wide, tall] = car.horizontal ? [car.len, 1] : [1, car.len];
     // Above the car, or below it when there is no room.
@@ -208,9 +224,9 @@ export function createBoard(root, handlers) {
 
   function cellFrom(event) {
     const box = bays.getBoundingClientRect();
-    const col = Math.floor(((event.clientX - box.left) / box.width) * SIZE);
-    const row = Math.floor(((event.clientY - box.top) / box.height) * SIZE);
-    const inside = row >= 0 && row < SIZE && col >= 0 && col < SIZE;
+    const col = Math.floor(((event.clientX - box.left) / box.width) * size.cols);
+    const row = Math.floor(((event.clientY - box.top) / box.height) * size.rows);
+    const inside = row >= 0 && row < size.rows && col >= 0 && col < size.cols;
     return inside ? [row, col] : null;
   }
 
@@ -227,7 +243,7 @@ export function createBoard(root, handlers) {
     }
     const drawn = car ?? { row: cell[0], col: cell[1], len: 1, horizontal: true };
     preview.style.setProperty("--c", colourOf(handlers.colour()));
-    shape(preview, drawn);
+    fit(preview, drawn);
     place(preview, drawn);
   }
 
@@ -261,7 +277,12 @@ export function createBoard(root, handlers) {
   lot.addEventListener("pointerdown", (event) => {
     if (mode === "watch" || gesture || event.button > 0) return;
     const cell = cellFrom(event);
-    if (!cell) return;
+    if (!cell) {
+      const box = bays.getBoundingClientRect();
+      const row = Math.floor(((event.clientY - box.top) / box.height) * size.rows);
+      if (mode === "edit" && event.clientX > box.right && row >= 0 && row < size.rows) handlers.onExit?.(row);
+      return;
+    }
     const id = carAt(...cell);
 
     if (mode === "edit") {
@@ -274,9 +295,9 @@ export function createBoard(root, handlers) {
       const box = bays.getBoundingClientRect();
       gesture = {
         pointer: event.pointerId, slide: true, element, car, shift: 0,
-        range: freeRange(cars, id),
+        range: freeRange(cars, id, size),
         origin: car.horizontal ? event.clientX : event.clientY,
-        cell: (car.horizontal ? box.width : box.height) / SIZE,
+        cell: car.horizontal ? box.width / size.cols : box.height / size.rows,
       };
       element.style.transitionDuration = "0ms";
       element.classList.add("held");
@@ -368,7 +389,7 @@ export function createBoard(root, handlers) {
     if (mode !== "edit" || event.detail !== 0) return; // pointers are handled above
     const index = [...bays.children].indexOf(event.target);
     if (index < 0) return;
-    const cell = [Math.floor(index / SIZE), index % SIZE];
+    const cell = [Math.floor(index / size.cols), index % size.cols];
     const id = carAt(...cell);
     if (id) handlers.onRemove(id);
     else tapCell(cell);
@@ -379,8 +400,8 @@ export function createBoard(root, handlers) {
     const index = [...bays.children].indexOf(event.target);
     if (!step || index < 0) return;
     event.preventDefault();
-    const row = Math.max(0, Math.min(SIZE - 1, Math.floor(index / SIZE) + step[0]));
-    const col = Math.max(0, Math.min(SIZE - 1, (index % SIZE) + step[1]));
+    const row = Math.max(0, Math.min(size.rows - 1, Math.floor(index / size.cols) + step[0]));
+    const col = Math.max(0, Math.min(size.cols - 1, (index % size.cols) + step[1]));
     event.target.tabIndex = -1;
     bayAt(row, col).tabIndex = 0;
     bayAt(row, col).focus();
@@ -397,7 +418,7 @@ export function createBoard(root, handlers) {
     if (mode === "play" && step) {
       event.preventDefault();
       const delta = entry.car.horizontal ? step[1] : step[0];
-      const { min, max } = freeRange(cars, entry.car.id);
+      const { min, max } = freeRange(cars, entry.car.id, size);
       if (delta !== 0 && delta >= min && delta <= max) {
         handlers.onMove({ id: entry.car.id, delta });
       }
@@ -414,6 +435,7 @@ export function createBoard(root, handlers) {
     }
   }
 
+  setShape(STANDARD);
   setMode("watch");
-  return { setCars, setMode, setMarks, setPhoto, driveOut, say, hush, cancel: cancelGesture };
+  return { setShape, setCars, setMode, setMarks, setPhoto, driveOut, say, hush, cancel: cancelGesture };
 }

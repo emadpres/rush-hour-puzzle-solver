@@ -1,6 +1,7 @@
 // The state of one puzzle being played. No browser features here.
 //
 // Game: {
+//   shape,      how big the board is, see grid.js
 //   start,      cars at the beginning
 //   cars,       cars now
 //   plan,       moves still to go, or null when they must be worked out again
@@ -10,14 +11,14 @@
 //   solution,   the shortest solution from the start
 // }
 
-import { applyMove, isSolved, ESCAPING } from "./grid.js";
+import { applyMove, isSolved, ESCAPING, STANDARD } from "./grid.js";
 import { nameOf } from "./palette.js";
 
 export const MAX_HINT = 3;
 
-export function newGame(cars, moves) {
+export function newGame(cars, moves, shape = STANDARD) {
   return {
-    start: cars, solution: moves, cars, plan: moves, hint: 0, past: [], hintsUsed: 0,
+    shape, start: cars, solution: moves, cars, plan: moves, hint: 0, past: [], hintsUsed: 0,
   };
 }
 
@@ -36,13 +37,13 @@ export function moreHelp(game) {
  * is fine too, but then `plan` becomes null and the solver has to run again.
  */
 export function makeMove(game, move) {
-  const cars = applyMove(game.cars, move);
+  const cars = applyMove(game.cars, move, game.shape);
   const next = game.plan?.[0];
   const planned = next && next.id === move.id && next.delta === move.delta;
   return {
     ...game,
     cars,
-    plan: isSolved(cars) ? [] : planned ? game.plan.slice(1) : null,
+    plan: isSolved(cars, game.shape) ? [] : planned ? game.plan.slice(1) : null,
     hint: 0,
     past: [...game.past, { cars: game.cars, plan: game.plan }],
   };
@@ -56,7 +57,7 @@ export function undoMove(game) {
 
 /** Starts the same puzzle from the beginning. */
 export function restart(game) {
-  return newGame(game.start, game.solution);
+  return newGame(game.start, game.solution, game.shape);
 }
 
 export function directionOf(car, delta) {
@@ -64,17 +65,18 @@ export function directionOf(car, delta) {
   return delta < 0 ? "up" : "down";
 }
 
-const ROWS = ["top", "second", "third", "fourth", "fifth", "bottom"];
-const COLUMNS = ["left", "second", "third", "fourth", "fifth", "right"];
+const COUNTED = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth"];
+const lineName = (i, count, first, last) => (i === 0 ? first : i === count - 1 ? last : COUNTED[i]);
 
 /**
  * How to call a car in a sentence. `plain` is for cars without colours, like
  * white paper: then its length and place must do, "short car in the top row".
  */
-export function callCar(car, cars, plain = false) {
+export function callCar(car, cars, plain = false, { rows, cols } = STANDARD) {
   if (!plain) return nameOf(car);
   const line = (c) => (c.horizontal ? c.row : c.col);
-  const place = car.horizontal ? `${ROWS[line(car)]} row` : `${COLUMNS[line(car)]} column`;
+  const place = car.horizontal ? `${lineName(car.row, rows, "top", "bottom")} row`
+    : `${lineName(car.col, cols, "left", "right")} column`;
   if (car.id === ESCAPING) return `red car in the ${place}`;
   const name = `${car.len === 3 ? "long" : "short"} car in the ${place}`;
   // Two cars of the same length in one line: which of the two?
@@ -86,12 +88,12 @@ export function callCar(car, cars, plain = false) {
 }
 
 /** How far a car can slide each way: { min, max } as deltas, e.g. -2 and 1. */
-export function freeRange(cars, id) {
+export function freeRange(cars, id, shape = STANDARD) {
   const reach = (step) => {
     let delta = 0;
     for (;;) {
       try {
-        applyMove(cars, { id, delta: delta + step });
+        applyMove(cars, { id, delta: delta + step }, shape);
       } catch {
         return delta;
       }

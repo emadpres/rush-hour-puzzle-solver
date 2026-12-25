@@ -1,42 +1,42 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseGrid, applyMove, toGrid, isSolved } from "../grid.js";
+import { parseGrid, applyMove, toGrid, isSolved, shapeOf } from "../grid.js";
 import { solve } from "../solver.js";
-import { SAMPLE, HARD, BLOCKED, randomGrid, randomNumbers } from "./boards.js";
+import { SAMPLE, HARD, BLOCKED, SHAPES, randomGrid, randomNumbers } from "./boards.js";
 
 function carsOf(grid) {
-  const { cars, problems } = parseGrid(grid);
+  const { cars, problems } = parseGrid(grid, { exitRow: shapeOf(grid).exit });
   assert.deepEqual(problems, []);
   return cars;
 }
 
 // applyMove throws on any illegal move, so this proves the solution is legal.
-function assertFreesTheCar(cars, moves) {
-  const end = moves.reduce(applyMove, cars);
-  assert.ok(isSolved(end), "the escaping car should be at the exit");
+function assertFreesTheCar(cars, moves, shape) {
+  const end = moves.reduce((now, move) => applyMove(now, move, shape), cars);
+  assert.ok(isSolved(end, shape), "the escaping car should be at the exit");
 }
 
 // A slow, simple solver that shares no search code with solver.js. It tries
 // every move through applyMove and returns only the number of moves, null when
 // there is no solution, or undefined when it gives up on a very open board.
-function fewestMovesTheSlowWay(cars, limit = 1500) {
+function fewestMovesTheSlowWay(cars, shape, limit = 1500) {
   let layer = [cars];
-  const seen = new Set([toGrid(cars).join("")]);
+  const seen = new Set([toGrid(cars, shape).join("")]);
   for (let moves = 0; layer.length > 0; moves++) {
-    if (layer.some(isSolved)) return moves;
+    if (layer.some((layout) => isSolved(layout, shape))) return moves;
     if (seen.size > limit) return undefined;
     const next = [];
     for (const layout of layer) {
       for (const { id } of layout) {
         for (const direction of [-1, 1]) {
-          for (let distance = 1; distance < 6; distance++) {
+          for (let distance = 1; distance < 9; distance++) {
             let after;
             try {
-              after = applyMove(layout, { id, delta: direction * distance });
+              after = applyMove(layout, { id, delta: direction * distance }, shape);
             } catch {
               break;
             }
-            const key = toGrid(after).join("");
+            const key = toGrid(after, shape).join("");
             if (seen.has(key)) continue;
             seen.add(key);
             next.push(after);
@@ -119,4 +119,48 @@ test("random boards: agrees with a slow, separate solver", () => {
   }
   assert.ok(solvable > 20 && unsolvable > 20,
     `the boards should be a mix, not ${solvable} solvable and ${unsolvable} not`);
+});
+
+test("boards of other sizes: legal, frees the car, and as short as the slow solver", () => {
+  const random = randomNumbers(5);
+  for (const shape of SHAPES) {
+    const name = `${shape.rows} x ${shape.cols}`;
+    let compared = 0;
+    let gaveUp = 0;
+    for (let i = 0; i < 60; i++) {
+      const grid = randomGrid(random, Math.min(16, Math.round((shape.rows * shape.cols) / 3.6)), shape);
+      const cars = carsOf(grid);
+      const result = solve(cars, shape);
+      if (result.status === "solved") assertFreesTheCar(cars, result.moves, shape);
+      if (result.status === "too-big") gaveUp++;
+      const expected = fewestMovesTheSlowWay(cars, shape);
+      if (expected === undefined) continue;
+      assert.equal(result.moves?.length ?? null, expected, grid.join("\n"));
+      compared++;
+    }
+    assert.ok(compared > 8, `${name}: only ${compared} compared`);
+    assert.ok(gaveUp < (shape.rows * shape.cols > 42 ? 4 : 1), `${name}: gave up on ${gaveUp}`);
+  }
+});
+
+test("finds a way on a huge board, where nobody can try every layout", () => {
+  const cars = carsOf([
+    "A...B...C", "A...B...C", ".DD....EE", "F...G....", "FRR.G..H.", "F......H.", "...II....", "J...KK..L", "J.......L",
+  ]);
+  const { status, moves } = solve(cars, { rows: 9, cols: 9, exit: 4 });
+  assert.equal(status, "solved");
+  assertFreesTheCar(cars, moves, { rows: 9, cols: 9, exit: 4 });
+  assert.ok(moves.length <= 5, `${moves.length} moves`);
+});
+
+test("a red car that is walled in for good: says so at once", () => {
+  const shape = { rows: 9, cols: 9, exit: 4 };
+  const wall = carsOf(["........A", "........A", "........A", "........B", "RR......B", "........B", "........C", "CC......C", "........C"]
+    .map((line) => line.replace("CC", "DD")));
+  const inFront = carsOf([".........", ".........", ".........", ".........", "RR...AA..", ".........", ".........", ".........", "........."]);
+  for (const cars of [wall, inFront]) {
+    const start = performance.now();
+    assert.deepEqual(solve(cars, shape), { status: "unsolvable" });
+    assert.ok(performance.now() - start < 100);
+  }
 });

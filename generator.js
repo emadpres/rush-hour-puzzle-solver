@@ -4,11 +4,14 @@
 // reached from there, and work out how far each one is from the exit. One
 // random start then offers easy and hard puzzles at the same time.
 
-import { SIZE, ESCAPING, DEFAULT_EXIT_ROW, toGrid, applyMove } from "./grid.js";
+import { STANDARD, ESCAPING, toGrid, applyMove } from "./grid.js";
+import { freeRange } from "./game.js";
+import { quickSolution } from "./solver.js";
 
 /**
  * A puzzle belongs to a level when from <= score < to and it needs at least
- * `moves` moves. `cars` is how many cars to try, fewest and most.
+ * `moves` moves. `cars` is how many cars to try, fewest and most, on a board of
+ * 6 x 6. Bigger boards get more.
  */
 export const LEVELS = [
   { id: "easy", name: "Easy", from: 0, to: 10, moves: 3, cars: [4, 8] },
@@ -26,6 +29,12 @@ export function levelOf({ score, moves }) {
 // Very open boards take long to search and rarely make good puzzles.
 const MOST_LAYOUTS = 5000;
 
+// For boards of more than 7 x 7, see rateQuickly().
+const BIG = 49; // squares
+const QUICK = 100000; // layouts
+const HELPFUL = 0.9; // log2 of how many moves usually help
+const MOST_CHOICE = 6; // most cars on a big board have nothing to do with the way out
+
 // How many changes to a promising board may fail before starting afresh.
 const PATIENCE = 40;
 
@@ -42,20 +51,22 @@ const PATIENCE = 40;
  *   distance[i]   moves to the exit, or -1 when it can't be reached
  * }
  */
-function explore(cars, limit) {
+function explore(cars, limit, { rows, cols }) {
   const count = cars.length;
   const target = cars.findIndex((car) => car.id === ESCAPING);
-  const weight = cars.map((_, i) => SIZE ** i);
+  const base = Math.max(rows, cols);
+  const weight = cars.map((_, i) => base ** i);
+  const end = cars.map((car) => (car.horizontal ? cols : rows)); // of its lane
   const cell = (i, along) => cars[i].horizontal
-    ? cars[i].row * SIZE + along
-    : along * SIZE + cars[i].col;
+    ? cars[i].row * cols + along
+    : along * cols + cars[i].col;
 
   const start = cars.map((car) => (car.horizontal ? car.col : car.row));
   const positions = [start];
   const keys = [start.reduce((sum, at, i) => sum + at * weight[i], 0)];
   const found = new Map([[keys[0], 0]]);
   const next = [];
-  const board = new Uint8Array(SIZE * SIZE);
+  const board = new Uint8Array(rows * cols);
 
   for (let here = 0; here < positions.length; here++) {
     const at = positions[here];
@@ -69,7 +80,7 @@ function explore(cars, limit) {
         const edge = step < 0 ? at[i] : at[i] + cars[i].len - 1;
         for (let far = 1; ; far++) {
           const along = edge + step * far;
-          if (along < 0 || along >= SIZE || board[cell(i, along)]) break;
+          if (along < 0 || along >= end[i] || board[cell(i, along)]) break;
           const key = keys[here] + step * far * weight[i];
           let there = found.get(key);
           if (there === undefined) {
@@ -90,7 +101,7 @@ function explore(cars, limit) {
 
   // Every move can be undone, so walking back from all solved layouts at once
   // gives the distance of each layout to its nearest exit.
-  const goal = SIZE - cars[target].len;
+  const goal = cols - cars[target].len;
   const distance = new Int16Array(positions.length).fill(-1);
   const queue = [];
   positions.forEach((at, i) => {
@@ -176,9 +187,46 @@ function score(map, index) {
 }
 
 /** Scores a layout. Returns null if it can't be solved or is too open. */
-export function rate(cars, limit = 200000) {
-  const map = explore(cars, limit);
+export function rate(cars, limit = 200000, shape = STANDARD) {
+  const map = explore(cars, limit, shape);
   return map && map.distance[0] >= 0 ? score(map, 0) : null;
+}
+
+/**
+ * The same for a board with too many layouts to explore, from its shortest
+ * solution alone. It can't know how many of the possible moves help, so it
+ * counts on as many as there usually are.
+ */
+export function rateQuickly(cars, shape) {
+  const solution = quickSolution(cars, shape, QUICK);
+  if (!solution) return null;
+  const target = cars.findIndex((car) => car.id === ESCAPING);
+  const map = { cars, target };
+  const places = (list) => list.map((car) => (car.horizontal ? car.col : car.row));
+  let now = cars;
+  let backwards = 0;
+  let surprise = 0;
+  const used = [];
+  for (const move of solution) {
+    const possible = now.reduce((sum, { id }) => {
+      const { min, max } = freeRange(now, id, shape);
+      return sum + max - min;
+    }, 0);
+    surprise += Math.log2(possible) - HELPFUL;
+    const next = applyMove(now, move, shape);
+    if ((move.id === ESCAPING && move.delta < 0) ||
+        blockers(map, places(next)) > blockers(map, places(now))) backwards++;
+    if (used.at(-1) !== move.id) used.push(move.id);
+    now = next;
+  }
+  const moves = solution.length;
+  const returns = used.length - new Set(used).size;
+  const choice = moves === 0 ? 0 : Math.max(0, Math.min(MOST_CHOICE, 4 * (surprise / moves - 1)));
+  return {
+    moves, backwards, returns, solution,
+    choice: Math.round(choice * 10) / 10,
+    score: Math.round((moves + 2 * backwards + returns + choice) * 10) / 10,
+  };
 }
 
 // ------------------------------------------------------------------- making
@@ -195,21 +243,21 @@ function shuffled(list, random) {
 }
 
 /** Places as many of `wanted` as fit, at random, next to the cars given. */
-function scatter(cars, wanted, count, exitRow, random) {
+function scatter(cars, wanted, count, { rows, cols, exit }, random) {
   const placed = [...cars];
-  const board = new Uint8Array(SIZE * SIZE);
+  const board = new Uint8Array(rows * cols);
   const cellsOf = (car) => Array.from({ length: car.len }, (_, i) =>
-    car.horizontal ? car.row * SIZE + car.col + i : (car.row + i) * SIZE + car.col);
+    car.horizontal ? car.row * cols + car.col + i : (car.row + i) * cols + car.col);
   for (const car of placed) for (const cell of cellsOf(car)) board[cell] = 1;
 
   for (const { id, len } of shuffled(wanted, random)) {
     if (placed.length >= count) break;
     for (let attempt = 0; attempt < 12; attempt++) {
       const horizontal = random() < 0.45;
-      const along = below(random, SIZE - len + 1);
-      const lane = below(random, SIZE);
+      const along = below(random, (horizontal ? cols : rows) - len + 1);
+      const lane = below(random, horizontal ? rows : cols);
       // A second horizontal car in the exit row could never get out of the way.
-      if (horizontal && lane === exitRow) continue;
+      if (horizontal && lane === exit) continue;
       const car = horizontal
         ? { id, row: lane, col: along, len, horizontal }
         : { id, row: along, col: lane, len, horizontal };
@@ -227,14 +275,15 @@ function scatter(cars, wanted, count, exitRow, random) {
  * Leaves out cars that never move and make no difference, so the real board
  * is quicker to set up.
  */
-function tidy(cars, rating) {
+function tidy(cars, rating, shape) {
   for (const { id } of cars) {
     if (id === ESCAPING || rating.solution.some((move) => move.id === id)) continue;
     const fewer = cars.filter((car) => car.id !== id);
-    const again = rate(fewer, MOST_LAYOUTS);
+    const again = rate(fewer, MOST_LAYOUTS, shape) ??
+      (shape.rows * shape.cols > BIG ? rateQuickly(fewer, shape) : null);
     if (again && again.moves === rating.moves && again.score >= rating.score - 1 &&
         levelOf(again) === levelOf(rating)) {
-      return tidy(fewer, again);
+      return tidy(fewer, again, shape);
     }
   }
   return { cars, rating };
@@ -250,11 +299,12 @@ function tidy(cars, rating) {
  * Puzzle: { level, score, moves, backwards, returns, choice, solution, cars, grid }
  */
 export function makePuzzles(owned, wanted, {
-  ms = 1000, exitRow = DEFAULT_EXIT_ROW, random = Math.random, now = () => performance.now(),
+  ms = 1000, shape = STANDARD, random = Math.random, now = () => performance.now(),
 } = {}) {
   if (!owned.some((car) => car.id === ESCAPING)) return [];
   const level = LEVELS.find((entry) => entry.id === wanted);
-  const [fewest, most] = level.cars;
+  const bigger = (shape.rows * shape.cols) / 36;
+  const [fewest, most] = level.cars.map((count) => Math.max(3, Math.round(count * bigger)));
   const red = owned.find((car) => car.id === ESCAPING);
   const others = owned.filter((car) => car !== red);
   const puzzles = new Map();
@@ -271,20 +321,23 @@ export function makePuzzles(owned, wanted, {
         .slice(1 + below(random, 2));
       const kept = [best.cars.find((car) => car.id === ESCAPING), ...keep];
       const spare = others.filter((car) => !keep.some((k) => k.id === car.id));
-      cars = scatter(kept, spare, best.cars.length + below(random, 2), exitRow, random);
+      cars = scatter(kept, spare, best.cars.length + below(random, 2), shape, random);
       stuck++;
     } else {
       const count = fewest + below(random, most - fewest + 1);
       const start = {
         id: ESCAPING, len: red.len, horizontal: true,
-        row: exitRow, col: below(random, SIZE - red.len),
+        row: shape.exit, col: below(random, shape.cols - red.len),
       };
-      cars = scatter([start], others, count, exitRow, random);
+      cars = scatter([start], others, count, shape, random);
       best = null;
       stuck = 0;
     }
-    const map = explore(cars, MOST_LAYOUTS);
-    if (!map) continue;
+    const map = explore(cars, MOST_LAYOUTS, shape);
+    if (!map) {
+      if (shape.rows * shape.cols > BIG) judge(cars, rateQuickly(cars, shape));
+      continue;
+    }
 
     // Try one random layout for each distance from the exit.
     const byDistance = new Map();
@@ -295,25 +348,31 @@ export function makePuzzles(owned, wanted, {
     });
     for (const layouts of shuffled([...byDistance.values()], random)) {
       const index = layouts[below(random, layouts.length)];
-      const rating = score(map, index);
-      if (rating.score < level.from && rating.score > (best?.score ?? 0)) {
-        best = { cars: layoutAt(map, index), score: rating.score };
-        stuck = 0;
-      }
-      const found = levelOf(rating);
-      if (!found || puzzles.has(found)) continue;
-      const neat = tidy(layoutAt(map, index), rating);
-      puzzles.set(found, { level: found, ...neat.rating, cars: neat.cars, grid: toGrid(neat.cars) });
+      judge(layoutAt(map, index), score(map, index));
     }
   }
   return [...puzzles.values()];
+
+  /** Keeps a puzzle when it fits a level, or as a start for a harder one. */
+  function judge(layout, rating) {
+    if (!rating) return;
+    if (rating.score < level.from && rating.score > (best?.score ?? 0)) {
+      best = { cars: layout, score: rating.score };
+      stuck = 0;
+    }
+    const found = levelOf(rating);
+    if (!found || puzzles.has(found)) return;
+    const neat = tidy(layout, rating, shape);
+    puzzles.set(found, { level: found, ...neat.rating, cars: neat.cars, grid: toGrid(neat.cars, shape) });
+  }
 }
 
 /** True when replaying the solution is legal and ends at the exit. */
-export function solutionWorks({ cars, solution }) {
+export function solutionWorks({ cars, solution }, shape = STANDARD) {
   try {
-    const red = solution.reduce(applyMove, cars).find((car) => car.id === ESCAPING);
-    return red.col + red.len === SIZE;
+    const end = solution.reduce((now, move) => applyMove(now, move, shape), cars);
+    const red = end.find((car) => car.id === ESCAPING);
+    return red.col + red.len === shape.cols;
   } catch {
     return false;
   }

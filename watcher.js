@@ -5,7 +5,7 @@
 // between two squares. So a change only counts when the same thing is seen
 // clearly for a while.
 
-import { SIZE, ESCAPING, applyMove, isSolved } from "./grid.js";
+import { STANDARD, ESCAPING, applyMove, isSolved } from "./grid.js";
 
 const CALM = 500; // milliseconds a move must be seen the same way
 const SURE = 2500; // the same for anything stranger than one move
@@ -22,7 +22,7 @@ const lane = (car) => (car.horizontal ? `h${car.len} ${car.row}` : `v${car.len} 
  *   { type: "other", cars }                 anything else that makes sense
  *   { type: "unclear" }
  */
-export function compare(known, seen) {
+export function compare(known, seen, shape = STANDARD) {
   const left = new Map(seen.map((car) => [placeOf(car), car]));
   const gone = known.filter((car) => !left.delete(placeOf(car)));
   const fresh = [...left.values()];
@@ -44,7 +44,7 @@ export function compare(known, seen) {
     const [[a, b]] = moved;
     const move = { id: a.id, delta: a.horizontal ? b.col - a.col : b.row - a.row };
     try {
-      applyMove(known, move);
+      applyMove(known, move, shape);
       return { type: "move", move };
     } catch {
       // It jumped over another car, so somebody lifted it.
@@ -58,7 +58,7 @@ export function compare(known, seen) {
  * see(reading, now) takes what readCars() gave and returns what changed, once,
  * or null. After that, tell it with know() what the board is now.
  */
-export function createWatcher(cars) {
+export function createWatcher(cars, shape = STANDARD) {
   let known = cars;
   let last = null; // { key, since, times }
   let good = -Infinity; // when the board last looked like we think it is
@@ -87,7 +87,7 @@ export function createWatcher(cars) {
         return null;
       }
       last.times++;
-      const change = compare(known, seen);
+      const change = compare(known, seen, shape);
       if (change.type === "same") good = now;
       if (change.type === "same" || change.type === "unclear") return null;
       const wait = change.type === "move" ? CALM : SURE;
@@ -97,7 +97,7 @@ export function createWatcher(cars) {
       if (change.type === "out") {
         const red = known.find((car) => car.id === ESCAPING);
         const cleared = red && isSolved(known.map((car) =>
-          (car === red ? { ...car, col: SIZE - car.len } : car))) && pathIsFree(known, red);
+          (car === red ? { ...car, col: shape.cols - car.len } : car)), shape) && pathIsFree(known, red, shape);
         return cleared ? change : null;
       }
       return change;
@@ -105,10 +105,10 @@ export function createWatcher(cars) {
   };
 }
 
-function pathIsFree(cars, red) {
+function pathIsFree(cars, red, shape) {
   try {
-    const delta = SIZE - red.len - red.col;
-    if (delta > 0) applyMove(cars, { id: red.id, delta });
+    const delta = shape.cols - red.len - red.col;
+    if (delta > 0) applyMove(cars, { id: red.id, delta }, shape);
     return true;
   } catch {
     return false;

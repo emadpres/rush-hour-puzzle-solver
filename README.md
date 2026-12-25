@@ -1,13 +1,20 @@
 # Car puzzle
 
-A phone app for a sliding car puzzle on a real 6 × 6 board. Copy the cars into
-the app and get hints, one step at a time, until the red car can drive out.
+A phone app for a sliding car puzzle on a real board, 6 × 6 squares or any other
+size from 4 to 9 each way, also when it isn't square. Copy the cars into the app
+and get hints, one step at a time, until the red car can drive out.
 Everything runs on the phone, offline after the first load.
 
-Finished so far: the solver, entering a board by hand, hints, offline use, and
-new puzzles at four levels, and the camera: it finds the board, says how to hold
-the phone and takes the photo, which you then trace. Still to come: reading the
-cars from the photo.
+## Boards of any size
+
+A board is `{ rows, cols, exit }`, see `grid.js`. `exit` is the row with the way
+out, always on the right. 6 × 6 with the exit in the third row is the default,
+and `tests/six.test.js` makes sure that its answers never change.
+
+The camera counts the squares by itself and looks for a drawn arrow next to the
+grid. Without an arrow it takes the row of the last board of that size, or the
+one in the middle. In the app, tap next to a row to move the exit there, or
+change the size in Settings under "My board". New puzzles have that size too.
 
 ## Run it on a computer
 
@@ -33,8 +40,8 @@ On a free GitHub plan the repository has to be public.
 
 It works only on `https://` or on localhost. No picture ever leaves the phone.
 
-A sheet of paper and a pen are enough: draw a grid of 6 x 6 squares, and the app
-finds it. For other boards, put a paper near each corner with a square and 1, 2,
+A sheet of paper and a pen are enough: draw a grid with an arrow at the exit, and
+the app finds it. For other boards, put a paper near each corner with a square and 1, 2,
 3 or 4 dots in it. The app shows how, under "No board? Draw one". For any other
 board, tap "Take it now" and drag four dots onto the corners.
 
@@ -80,6 +87,7 @@ would stay on the old version.
 | `app.js` | Starts the app, switches tabs, shows the offline badge |
 | `solve-tab.js`, `puzzle-tab.js`, `settings-tab.js` | The three tabs |
 | `player.js`, `sheet.js` | Playing one puzzle: hints, own moves, the finish |
+| `stepper.js` | A row with a number and buttons for less and more |
 | `board-view.js`, `car-art.js`, `palette.js` | Draw the board and cars, handle touch |
 | `grid.js`, `solver.js`, `game.js` | The rules, the solver and the hints. No browser code |
 | `generator.js` | Makes puzzles and scores their difficulty. No browser code |

@@ -44,12 +44,12 @@ export function createDrawingGuide({ camera = null } = {}) {
       <h2>Draw a board</h2>
       ${DRAWN}
       <ol>
-        <li>Draw 6 × 6 squares with a felt pen. 2 cm (0.8 in) each is good: that's 4 boxes on squared paper.</li>
-        <li>Draw an arrow on the right of the third row. That's the exit.</li>
+        <li>Draw 6 × 6 squares with a felt pen. 2 cm (0.8 in) each is good: that's 4 boxes on squared paper. Other sizes work too, from 4 to 9 squares each way, for example 7 rows of 6.</li>
+        <li>Draw an arrow on the right, next to a row in the middle. That's the exit.</li>
         <li>Cut out the cars, 2 or 3 squares long and a bit narrower than a square. Draw a line around the edge of each one. You don't need colours.</li>
         <li>Lay them on the grid. The car in the row with the arrow is the red car. It has to get out.</li>
       </ol>
-      <p>Hold the phone so that the exit is on the right. The app finds the cars by itself and gives them colours on the screen. Toy cars or bricks work too.</p>
+      <p>The app counts the squares and looks for the arrow. Without an arrow, hold the phone so that the exit is on the right. It also finds the cars by itself and gives them colours on the screen. Toy cars or bricks work too.</p>
       <h2>Or use a board you have</h2>
       ${CORNERS}
       <ol>

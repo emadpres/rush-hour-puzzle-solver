@@ -1,11 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseGrid } from "../grid.js";
-import { PRINTED_MARKERS, GRID_CORNERS, fourPoints, apply, isConvex, measureMarkers } from "../geometry.js";
+import { PRINTED_MARKERS, cornersOf, fourPoints, apply, isConvex, measureMarkers } from "../geometry.js";
 import { createGuide, angleLimit } from "../guide.js";
 import { loadVision, takePhoto, colourOf } from "./scene.js";
 import { SAMPLE } from "./boards.js";
 
+const SIX = { rows: 6, cols: 6 };
+const CORNERS = cornersOf(SIX);
 const { cv, vision } = await loadVision();
 const cars = parseGrid(SAMPLE).cars;
 
@@ -34,7 +36,7 @@ test("finds the board and the camera angle from every side", () => {
       const where = `angle ${angle}, around ${around}`;
       assert.ok(Object.keys(view.found).length >= 3, where);
       near(view.angle, angle, 2.5, where);
-      GRID_CORNERS.forEach((corner, i) => {
+      CORNERS.forEach((corner, i) => {
         const [x, y] = photo.see([...corner, 0]);
         near(view.grid[i][0] * photo.width, x, 2.5, where);
         near(view.grid[i][1] * photo.height, y, 2.5, where);
@@ -93,7 +95,7 @@ test("a board with markers in odd places works after matching", () => {
   const seen = vision.look(empty, PRINTED_MARKERS);
   const pixels = Object.fromEntries(Object.entries(seen.found).map(([id, c]) =>
     [id, c.map(([x, y]) => [x * empty.width, y * empty.height])]));
-  const measured = measureMarkers(GRID_CORNERS.map((c) => empty.see([...c, 0])), pixels);
+  const measured = measureMarkers(CORNERS.map((c) => empty.see([...c, 0])), pixels, SIX);
   for (const id of [0, 1, 2, 3]) near(measured[id][0][0], upright[id][0][0], 0.05, `marker ${id}`);
 
   const photo = takePhoto(cv, { cars, markers: upright, edge: 2, angle: 60, around: 70, width: 1080, tall: 1350, away: 20 });
@@ -102,11 +104,11 @@ test("a board with markers in odd places works after matching", () => {
 
 test("fourPoints and isConvex", () => {
   const to = [[100, 80], [410, 120], [380, 400], [60, 370]];
-  const map = fourPoints(GRID_CORNERS, to);
-  GRID_CORNERS.forEach((corner, i) => apply(map, corner).forEach((v, k) => near(v, to[i][k], 1e-6, "corner")));
+  const map = fourPoints(CORNERS, to);
+  CORNERS.forEach((corner, i) => apply(map, corner).forEach((v, k) => near(v, to[i][k], 1e-6, "corner")));
   assert.equal(isConvex(to), true);
   assert.equal(isConvex([to[0], to[2], to[1], to[3]]), false);
-  assert.equal(measureMarkers([to[0], to[2], to[1], to[3]], {}), null);
+  assert.equal(measureMarkers([to[0], to[2], to[1], to[3]], {}, SIX), null);
 });
 
 // ------------------------------------------------------------------ guidance

@@ -1,7 +1,7 @@
 // The New puzzle tab: choose a level, put the real cars in place, then play.
 
 import { LEVELS } from "./generator.js";
-import { parseGrid } from "./grid.js";
+import { parseGrid, shapeOf, toShape } from "./grid.js";
 import { createBoard } from "./board-view.js";
 import { createPlayer } from "./player.js";
 import { createSheet, button, plural } from "./sheet.js";
@@ -22,7 +22,7 @@ export function createPuzzleTab(root, settings, voices, magic, maker) {
     begin() {
       playing = true;
       levels.hidden = true;
-      player.start(parseGrid(shown[level].grid).cars, shown[level].solution);
+      player.start(parseGrid(shown[level].grid).cars, shown[level].solution, { shape: shapeOf(shown[level].grid) });
     },
     leave() {
       stop();
@@ -77,6 +77,7 @@ export function createPuzzleTab(root, settings, voices, magic, maker) {
     for (const chip of levels.children) {
       chip.setAttribute("aria-pressed", String(chip.dataset.level === level));
     }
+    board.setShape(puzzle ? shapeOf(puzzle.grid) : toShape(settings.get().board.shape));
     board.setMode("watch");
     board.setMarks();
     board.setCars(puzzle ? parseGrid(puzzle.grid).cars : [], { animate: false });
@@ -94,7 +95,7 @@ export function createPuzzleTab(root, settings, voices, magic, maker) {
     } else if (maker.isImpossible(level)) {
       const { name } = LEVELS.find((entry) => entry.id === level);
       sheet.show(`Your cars can't make a puzzle at the ${name} level.`,
-        "Add more cars in Settings, under My cars.", buttons);
+        "Change your cars or the size of the board in Settings.", buttons);
     } else {
       sheet.show("Making a new puzzle…", "This takes a few seconds.", buttons);
     }
@@ -130,8 +131,8 @@ export function createPuzzleTab(root, settings, voices, magic, maker) {
       player.setVisible(on);
       if (on) render();
     },
-    /** Puzzles that need a car that is gone are replaced. */
-    carsChanged() {
+    /** Puzzles that need a car or a board that is gone are replaced. */
+    changed() {
       if (playing) return;
       for (const { id } of LEVELS) {
         if (shown[id] && !maker.fits(shown[id])) delete shown[id];

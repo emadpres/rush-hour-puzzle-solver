@@ -2,12 +2,12 @@
 // the page instead: slower to react, but it still works.
 
 async function workHere({ type, ...task }) {
-  if (type === "solve") return (await import("./solver.js")).solve(task.cars);
+  if (type === "solve") return (await import("./solver.js")).solve(task.cars, task.shape);
   const { makePuzzles } = await import("./generator.js");
   // In small pieces, so the page can react in between.
   const end = performance.now() + task.ms;
   while (performance.now() < end) {
-    const puzzles = makePuzzles(task.owned, task.level, { ms: 40 });
+    const puzzles = makePuzzles(task.owned, task.level, { ms: 40, shape: task.shape });
     if (puzzles.some((puzzle) => puzzle.level === task.level)) return puzzles;
     await new Promise((resolve) => setTimeout(resolve, 60));
   }
@@ -54,4 +54,4 @@ export function createWorker() {
 }
 
 const solverWorker = createWorker();
-export const findSolution = (cars) => solverWorker({ type: "solve", cars });
+export const findSolution = (cars, shape) => solverWorker({ type: "solve", cars, shape });

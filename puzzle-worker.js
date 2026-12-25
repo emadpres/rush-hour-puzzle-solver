@@ -5,8 +5,8 @@ import { solve } from "./solver.js";
 import { makePuzzles } from "./generator.js";
 
 const JOBS = {
-  solve: ({ cars }) => solve(cars),
-  make: ({ owned, level, ms }) => makePuzzles(owned, level, { ms }),
+  solve: ({ cars, shape }) => solve(cars, shape),
+  make: ({ owned, level, ms, shape }) => makePuzzles(owned, level, { ms, shape }),
 };
 
 self.addEventListener("message", ({ data }) => {

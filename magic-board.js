@@ -3,7 +3,7 @@
 //
 // This decides what to show and say. magic-view.js has the camera and draws.
 
-import { SIZE, ESCAPING } from "./grid.js";
+import { ESCAPING } from "./grid.js";
 import { directionOf } from "./game.js";
 import { readCars } from "./car-reader.js";
 import { createWatcher } from "./watcher.js";
@@ -26,7 +26,8 @@ const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
  *   texts(answer, now)   { say, note, moved } for under the picture
  */
 export function createMagicBoard(game, { talk = true } = {}) {
-  const watcher = createWatcher(game.cars());
+  const { rows, cols, exit } = game.shape();
+  const watcher = createWatcher(game.cars(), game.shape());
   const talker = createTalker();
   let readAt = -Infinity;
   let turn = 0; // counts the hints, for different sentences
@@ -75,7 +76,7 @@ export function createMagicBoard(game, { talk = true } = {}) {
 
     see(answer, now) {
       if (answer.cars && wonAt === null) {
-        const change = watcher.see(readCars(answer.cars), now);
+        const change = watcher.see(readCars(answer.cars, { exit }), now);
         if (change?.type === "move") {
           const planned = game.step();
           const right = planned?.id === change.move.id && planned.delta === change.move.delta;
@@ -86,7 +87,7 @@ export function createMagicBoard(game, { talk = true } = {}) {
           after(ESCAPING, "other", now);
         } else if (change?.type === "out") {
           const car = game.cars().find((c) => c.id === ESCAPING);
-          game.move({ id: ESCAPING, delta: SIZE - car.len - car.col });
+          game.move({ id: ESCAPING, delta: cols - car.len - car.col });
           after(ESCAPING, "free", now);
         }
       }
@@ -109,7 +110,7 @@ export function createMagicBoard(game, { talk = true } = {}) {
         const t = (now - wonAt) / 1000;
         const way = t * t * 0.9 + t * 0.5;
         const alpha = 1 - ease((now - wonAt - BYE + 1400) / 1400);
-        if (alpha > 0) cars.push({ ...red, eyes: true, col: SIZE - red.len + way, lift: 0.02, alpha });
+        if (alpha > 0) cars.push({ ...red, eyes: true, col: cols - red.len + way, lift: 0.02, alpha });
       } else if (!watcher.agrees()) {
         lines = 0.3 + 0.2 * Math.sin(now / 200); // still looking at the cars
       } else if (shown && now >= shown.since) {
@@ -145,14 +146,17 @@ export function createMagicBoard(game, { talk = true } = {}) {
           shown: ease((now - line.from) / 200) * (1 - ease((now - line.to + 250) / 250)),
         };
       }
-      return { cars, frames, lines, line: bubble };
+      return { cars, frames, lines, rows, cols, line: bubble };
     },
 
     texts(answer, now) {
       if (wonAt !== null) return { say: "The red car is out!", note: "Well done!", moved: false };
       if (answer.missing) return { say: "Where is the board? Look at it again.", note: "", moved: false };
       if (!answer.view) {
-        return { say: "Point the phone at your board.", note: "All 36 squares should be in the picture.", moved: false };
+        return {
+          say: "Point the phone at your board.",
+          note: `All ${rows * cols} squares should be in the picture.`, moved: false,
+        };
       }
       if (watcher.puzzled(now) > PUZZLED) {
         return {

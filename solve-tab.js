@@ -1,6 +1,8 @@
 // The Solve tab: copy the real board into the app, then play it.
 
-import { parseGrid, toGrid, isSolved, ESCAPING } from "./grid.js";
+import {
+  parseGrid, toGrid, toShape, sameShape, isSolved, usualExit, carCells, STANDARD, ESCAPING,
+} from "./grid.js";
 import { nextUnused } from "./game.js";
 import { PALETTE } from "./palette.js";
 import { createBoard } from "./board-view.js";
@@ -13,7 +15,7 @@ import { angleLimit } from "./guide.js";
 import { flatten } from "./vision-client.js";
 import { createCornerDialog } from "./corner-editor.js";
 import { createDrawingGuide } from "./drawing-guide.js";
-import { PRINTED_MARKERS, measureMarkers } from "./geometry.js";
+import { PRINTED_MARKERS, measureMarkers, toPapers } from "./geometry.js";
 import { load, save } from "./store.js";
 
 const EXAMPLE = ["AA...B", "C..D.B", "CRRD.B", "C..D..", "E...FF", "E.GGG."];
@@ -27,9 +29,10 @@ const PROBLEMS = {
 
 export function createSolveTab(root, settings, voices, magic) {
   let editing = true;
+  let shape = toShape(settings.get().board.shape); // rows, columns and the exit
   let cars = [];
   let colour = ESCAPING;
-  let undo = [];
+  let undo = []; // { cars, shape }
   let message = null; // overrides the usual text once
   let busy = false;
   let scanning = false;
@@ -43,8 +46,9 @@ export function createSolveTab(root, settings, voices, magic) {
 
   const commands = {
     undoEdit() {
-      cars = undo.at(-1);
+      ({ cars, shape } = undo.at(-1));
       undo = undo.slice(0, -1);
+      remember();
       message = null;
       render();
     },
@@ -55,7 +59,7 @@ export function createSolveTab(root, settings, voices, magic) {
       render();
     },
     example() {
-      edit(parseGrid(EXAMPLE).cars);
+      edit(parseGrid(EXAMPLE).cars, STANDARD);
       plain = false;
       colour = nextUnused(IDS, cars, colour);
       render();
@@ -66,7 +70,7 @@ export function createSolveTab(root, settings, voices, magic) {
       render();
       let result = null;
       try {
-        result = await findSolution(asked);
+        result = await findSolution(asked, shape);
       } catch {
         // Explained below.
       }
@@ -78,21 +82,22 @@ export function createSolveTab(root, settings, voices, magic) {
           message = null;
           palette.hidden = true;
           showPhoto(null);
-          player.start(asked, result.moves, { plain });
+          player.start(asked, result.moves, { plain, shape });
           return;
         }
-        message = result
-          ? "This board can't be solved. Check that every car is in the right place."
-          : "Something went wrong while solving. Please try again.";
+        message = result?.status === "too-big"
+          ? "That's too much for me: there are millions of ways to drive here. Is a car missing?"
+          : result ? "This board can't be solved. Check that every car is in the right place."
+            : "Something went wrong while solving. Please try again.";
       }
       render();
     },
     change() {
-      openEditor(player.cars());
+      openEditor(player.cars(), shape);
     },
     fresh() {
       plain = false;
-      openEditor([]);
+      openEditor([], toShape(settings.get().board.shape));
     },
     scan() {
       scanning = true;
@@ -111,7 +116,7 @@ export function createSolveTab(root, settings, voices, magic) {
       render();
       guide.open();
     },
-    corners: () => showCorners(shot.picture, shot.grid),
+    corners: () => showCorners(shot.picture, shot.grid, shape),
     hidePhoto() {
       showPhoto(null);
       render();
@@ -138,6 +143,11 @@ export function createSolveTab(root, settings, voices, magic) {
       message = "Now tap the other end, or drag over 2 or 3 squares.";
       render();
     },
+    onExit(row) {
+      edit(cars, { ...shape, exit: row });
+      remember();
+      render();
+    },
     onMove: (move) => player.onMove(move),
   });
 
@@ -150,7 +160,9 @@ export function createSolveTab(root, settings, voices, magic) {
   };
   const scanner = createScanner(cameraView, {
     markers: () => settings.get().board.markers ?? PRINTED_MARKERS,
-    papers: () => settings.get().board.papers ?? null,
+    papers: () => toPapers(settings.get().board.papers),
+    shape: () => (settings.get().board.markers ? toShape(settings.get().board.markerShape) : STANDARD),
+    expect: () => toShape(settings.get().board.shape),
     guide: () => ({ limit: angleLimit(height()) }),
     height,
     onAdvice(next) {
@@ -161,7 +173,7 @@ export function createSolveTab(root, settings, voices, magic) {
       stopScanning();
       render();
       if (flat?.sure) usePhoto(picture, flat);
-      else showCorners(picture, flat?.grid ?? null);
+      else showCorners(picture, flat?.grid ?? null, flat?.rows ? flat : settings.get().board.shape);
     },
     onProblem(text) {
       stopScanning();
@@ -177,15 +189,21 @@ export function createSolveTab(root, settings, voices, magic) {
     // New corners for the same photo keep the cars somebody traced.
     const fresh = shot?.picture !== picture || cars === read;
     shot = { picture, grid: flat.grid };
+    // Without an arrow, the exit is where it was on a board of this size.
+    const known = [shape, toShape(settings.get().board.shape)]
+      .find(({ rows, cols }) => rows === flat.rows && cols === flat.cols);
+    const now = toShape({ ...flat, exit: flat.exit ?? known?.exit ?? usualExit(flat.rows) });
     showPhoto(toCanvas(flat));
+    if (!fresh && !sameShape(now, shape)) edit(cars.filter((car) => isOn(car, now)), now);
     if (fresh) {
-      const found = readCars(flat);
-      edit(found.cars);
+      const found = readCars(flat, now);
+      edit(found.cars, now);
       read = found.cars;
       doubtful = found.doubtful;
       plain = found.plain;
       colour = nextUnused(IDS, cars, ESCAPING);
     }
+    remember();
     if (cars.length === 0) message = "Got it! Now trace each car: choose its colour and drag along it.";
     else if (fresh) {
       message = doubtful.length
@@ -196,13 +214,14 @@ export function createSolveTab(root, settings, voices, magic) {
   }
 
   /** Lets the person show where the corners are. */
-  async function showCorners(picture, first) {
-    const grid = await cornerDialog.open(picture, first);
-    if (!grid) return;
+  async function showCorners(picture, first, guess) {
+    const shown = await cornerDialog.open(picture, first, toShape(guess));
+    if (!shown) return;
+    const { grid } = shown;
     let flat = null;
     try {
       const copy = { ...picture, data: picture.data.slice() };
-      flat = await flatten(copy, {}, { grid, papers: null });
+      flat = await flatten(copy, {}, { grid, papers: null, shape: shown.shape });
     } catch {
       // Explained below.
     }
@@ -211,11 +230,14 @@ export function createSolveTab(root, settings, voices, magic) {
       render();
       return;
     }
+    flat.exit ??= shown.shape.exit;
     if (flat.dice) {
       // Next time the papers alone are enough, while they stay there.
-      const papers = measureMarkers(grid, flat.dice);
+      const papers = measureMarkers(grid, flat.dice, flat);
       if (papers) {
-        settings.set({ board: { ...settings.get().board, papers: [0, 1, 2, 3].map((i) => papers[i]) } });
+        const { rows, cols } = flat;
+        const corners = [0, 1, 2, 3].map((i) => papers[i]);
+        settings.set({ board: { ...settings.get().board, papers: { corners, rows, cols } } });
       }
     }
     usePhoto(picture, flat);
@@ -254,15 +276,25 @@ export function createSolveTab(root, settings, voices, magic) {
     render();
   });
 
-  function edit(next) {
-    undo = [...undo.slice(-49), cars];
+  function edit(next, itsShape = shape) {
+    undo = [...undo.slice(-49), { cars, shape }];
     cars = next;
+    shape = itsShape;
     message = null;
     doubtful = [];
   }
 
-  function openEditor(next) {
+  const isOn = (car, { rows, cols }) => carCells(car).every(([row, col]) => row < rows && col < cols);
+
+  /** New puzzles and the next empty board have this shape too. */
+  function remember() {
+    const { board: saved } = settings.get();
+    if (!sameShape(toShape(saved.shape), shape)) settings.set({ board: { ...saved, shape } });
+  }
+
+  function openEditor(next, itsShape) {
     player.stop();
+    shape = itsShape;
     showPhoto(null);
     editing = true;
     cars = next;
@@ -273,7 +305,7 @@ export function createSolveTab(root, settings, voices, magic) {
   }
 
   function keep(playing = null) {
-    save("solve", { editing, cars, colour, plain, playing });
+    save("solve", { editing, cars, shape, colour, plain, playing });
   }
 
   function render() {
@@ -291,9 +323,10 @@ export function createSolveTab(root, settings, voices, magic) {
       return;
     }
 
-    const { problems } = parseGrid(toGrid(cars));
+    const { problems } = parseGrid(toGrid(cars, shape), { exitRow: shape.exit });
     const problem = problems[0];
-    const already = !problem && isSolved(cars);
+    const already = !problem && isSolved(cars, shape);
+    board.setShape(shape);
     board.setMode("edit");
     board.setCars(cars);
     board.setMarks({ wrong: cars.length ? [...problems.flatMap((p) => p.cells), ...doubtful] : [] });
@@ -313,7 +346,9 @@ export function createSolveTab(root, settings, voices, magic) {
     const canSolve = !busy && !already && cars.length > 0 && problems.length === 0;
     const quiet = [button("scan", photo ? "New photo" : "Use the camera")];
     if (photo) quiet.push(button("corners", "Move corners"), button("hidePhoto", "Hide photo"));
-    sheet.show(text, cars.length === 0 ? ""
+    const wrongExit = cars.length > 0 && ["no-escaping-car", "escaping-car-wrong-row"].includes(problem?.code);
+    sheet.show(text, wrongExit ? "Is the exit in another row? Tap next to that row, on the right."
+      : cars.length === 0 ? ""
       : photo ? "Tap a car to remove it, or drag to add one."
         : "Tap a car to remove it.",
       cars.length || photo
@@ -335,16 +370,18 @@ export function createSolveTab(root, settings, voices, magic) {
 
   function restore() {
     const saved = load("solve", null);
-    const good = (list) => {
-      const { cars: read, problems } = parseGrid(toGrid(list));
+    const good = (list, on) => {
+      const { cars: read, problems } = parseGrid(toGrid(list, on));
       return read.length === list.length && !problems.some((p) => p.code === "not-a-car");
     };
     try {
-      if (!good(saved.cars)) return;
+      const itsShape = toShape(saved.shape);
+      if (!good(saved.cars, itsShape)) return;
       cars = saved.cars;
+      if (cars.length > 0) shape = itsShape;
       plain = saved.plain === true;
       if (IDS.includes(saved.colour)) colour = saved.colour;
-      if (saved.playing && good(saved.playing.game.cars)) {
+      if (saved.playing && good(saved.playing.game.cars, toShape(saved.playing.game.shape))) {
         editing = false;
         palette.hidden = true;
         player.resume(saved.playing);
@@ -358,7 +395,13 @@ export function createSolveTab(root, settings, voices, magic) {
   if (editing) render();
 
   return {
-    refresh: () => (editing ? render() : player.refresh()),
+    refresh() {
+      // Another size in Settings, and nothing here that it would destroy.
+      const wanted = toShape(settings.get().board.shape);
+      if (editing && !photo && !sameShape(wanted, shape) && cars.every((car) => isOn(car, wanted))) edit(cars, wanted);
+      if (editing) render();
+      else player.refresh();
+    },
     setVisible(on) {
       player.setVisible(on);
       // The camera is only on while it is being looked at.

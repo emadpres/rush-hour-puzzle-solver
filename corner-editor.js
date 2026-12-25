@@ -1,7 +1,9 @@
-// A photo with four handles to drag onto the corners of the 6 x 6 grid. Used
-// for boards the app can't find by itself.
+// A photo with four handles to drag onto the corners of the grid. Used for
+// boards the app can't find by itself.
 
-import { GRID_CORNERS, fourPoints, apply, isConvex } from "./geometry.js";
+import { cornersOf, fourPoints, apply, isConvex } from "./geometry.js";
+import { changeShape } from "./grid.js";
+import { createStepper } from "./stepper.js";
 import { toCanvas, SHAPE } from "./scanner.js";
 
 const LENS = 116; // size of the magnifying glass, in CSS pixels
@@ -10,10 +12,12 @@ const NAMES = ["Top left", "Top right", "Bottom right", "Bottom left"];
 
 /**
  * Fills `view`. `grid` is a first guess, 4 corners in parts of the picture
- * from 0 to 1, or null. onChange(ok) says whether the corners make sense.
- * The result has grid(), the corners in parts of the picture.
+ * from 0 to 1, or null. `shape` is a first guess too, and `steppers` an
+ * element where the person can change it. onChange(ok) says whether the
+ * corners make sense. The result has grid(), the corners in parts of the
+ * picture, and shape().
  */
-export function createCornerEditor(view, { picture, grid = null, onChange = () => {} }) {
+export function createCornerEditor(view, { picture, grid = null, shape, steppers, onChange = () => {} }) {
   const { width, height } = picture;
   const usable = grid?.every(([x, y]) => x > 0 && x < 1 && y > 0 && y < 1) && isConvex(grid);
   const corners = (usable ? grid : [[0.2, 0.24], [0.8, 0.24], [0.8, 0.72], [0.2, 0.72]])
@@ -35,13 +39,15 @@ export function createCornerEditor(view, { picture, grid = null, onChange = () =
   const lens = frame.querySelector(".lens");
 
   function draw() {
-    const map = isConvex(corners) && fourPoints(GRID_CORNERS, corners);
+    const map = isConvex(corners) && fourPoints(cornersOf(shape), corners);
     const path = (...spots) => `M${spots.map((spot) => apply(map, spot).join(" ")).join("L")}`;
+    const { rows, cols, exit: row } = shape;
+    const list = (count, f) => Array.from({ length: count + 1 }, (_, i) => f(i)).join("");
     lines.setAttribute("d", map
-      ? [0, 1, 2, 3, 4, 5, 6].map((i) => path([i, 0], [i, 6]) + path([0, i], [6, i])).join("") : "");
+      ? list(cols, (x) => path([x, 0], [x, rows])) + list(rows, (y) => path([0, y], [cols, y])) : "");
     // The way out, so nobody saves the board lying on its side.
     exit.setAttribute("d", map
-      ? path([6.2, 2.2], [6.5, 2.5], [6.2, 2.8]) + path([6.5, 2.2], [6.8, 2.5], [6.5, 2.8]) : "");
+      ? [0.2, 0.5].map((x) => path([cols + x, row + 0.2], [cols + x + 0.3, row + 0.5], [cols + x, row + 0.8])).join("") : "");
     handles.forEach((handle, i) => {
       handle.style.left = `${(corners[i][0] / width) * 100}%`;
       handle.style.top = `${(corners[i][1] / height) * 100}%`;
@@ -104,11 +110,25 @@ export function createCornerEditor(view, { picture, grid = null, onChange = () =
       moveTo(i, corners[i][0] + step[0], corners[i][1] + step[1]);
     });
   });
+  steppers.innerHTML = `
+    <div class="stepper" data-key="rows"><span>Rows</span></div>
+    <div class="stepper" data-key="cols"><span>Columns</span></div>`;
+  for (const row of steppers.children) {
+    const { key } = row.dataset;
+    const show = createStepper(row, {
+      name: row.textContent, text: () => shape[key],
+      change(by) {
+        shape = changeShape(shape, key, by);
+        show();
+        draw();
+      },
+    });
+  }
   draw();
-  return { grid: () => corners.map(([x, y]) => [x / width, y / height]) };
+  return { grid: () => corners.map(([x, y]) => [x / width, y / height]), shape: () => shape };
 }
 
-/** The same in a dialog of its own. open() gives the corners, or null. */
+/** The same in a dialog of its own. open() gives { grid, shape }, or null. */
 export function createCornerDialog() {
   const dialog = document.createElement("dialog");
   dialog.className = "match corners";
@@ -117,7 +137,8 @@ export function createCornerDialog() {
     <div class="view"></div>
     <div class="sheet">
       <p class="say">Drag the four dots onto the corners of the grid.</p>
-      <p class="note">The yellow lines should lie on your squares, and the arrows should point to the exit.</p>
+      <p class="note">The yellow lines should lie on your squares, and the arrows should be on the side with the exit.</p>
+      <div class="sizes"></div>
       <div class="actions">
         <button type="button" data-do="cancel">Cancel</button>
         <button type="button" data-do="save" class="main">Use these</button>
@@ -128,22 +149,22 @@ export function createCornerDialog() {
   let editor = null;
   let answer = null;
 
-  function finish(grid) {
+  function finish(result) {
     editor = null;
     dialog.querySelector(".view").innerHTML = ""; // lets go of the photo
     if (dialog.open) dialog.close();
-    answer?.(grid);
+    answer?.(result);
     answer = null;
   }
-  save.addEventListener("click", () => finish(editor.grid()));
+  save.addEventListener("click", () => finish({ grid: editor.grid(), shape: editor.shape() }));
   dialog.querySelector('[data-do="cancel"]').addEventListener("click", () => finish(null));
   dialog.addEventListener("close", () => finish(null));
 
   return {
-    open(picture, grid) {
+    open(picture, grid, shape) {
       dialog.showModal();
       editor = createCornerEditor(dialog.querySelector(".view"), {
-        picture, grid, onChange: (ok) => { save.disabled = !ok; },
+        picture, grid, shape, steppers: dialog.querySelector(".sizes"), onChange: (ok) => { save.disabled = !ok; },
       });
       return new Promise((resolve) => { answer = resolve; });
     },

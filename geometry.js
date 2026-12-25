@@ -5,15 +5,15 @@
 // row.
 //
 // Board positions are measured in squares from the top-left corner of the
-// 6 x 6 grid: x to the right, y down. Marker corners go clockwise from the
+// grid: x to the right, y down. Marker corners go clockwise from the
 // marker's own top left.
 
-/** Where the markers are on the printed board: id -> 4 corners. */
+/** Where the markers are on the printed board, 6 x 6: id -> 4 corners. */
 export const PRINTED_MARKERS = Object.fromEntries(
   [[-0.875, -0.875], [6.125, -0.875], [6.125, 6.125], [-0.875, 6.125]].map(([x, y], id) =>
     [id, [[x, y], [x + 0.75, y], [x + 0.75, y + 0.75], [x, y + 0.75]]]));
 
-export const GRID_CORNERS = [[0, 0], [6, 0], [6, 6], [0, 6]];
+export const cornersOf = ({ rows, cols }) => [[0, 0], [cols, 0], [cols, rows], [0, rows]];
 
 /** The homography that takes 4 points to 4 other points, or null. */
 export function fourPoints(from, to) {
@@ -57,12 +57,16 @@ export function isConvex(points) {
 
 /**
  * Works out where the markers are on a board of any kind, from one photo.
- * `grid` is where the 4 corners of the 6 x 6 grid are in the photo, `markers`
- * is id -> 4 corners in the same photo.
+ * `grid` is where the 4 corners of the grid are in the photo, `markers` is
+ * id -> 4 corners in the same photo, and `shape` is { rows, cols }.
  */
-export function measureMarkers(grid, markers) {
-  const toBoard = isConvex(grid) && fourPoints(grid, GRID_CORNERS);
+export function measureMarkers(grid, markers, shape) {
+  const toBoard = isConvex(grid) && fourPoints(grid, cornersOf(shape));
   if (!toBoard) return null;
   return Object.fromEntries(Object.entries(markers).map(([id, corners]) =>
     [id, corners.map((corner) => apply(toBoard, corner).map((v) => Math.round(v * 1000) / 1000))]));
 }
+
+/** What was saved about hand-made corners. Older versions only knew 6 x 6. */
+export const toPapers = (saved) =>
+  (Array.isArray(saved) ? { corners: saved, rows: 6, cols: 6 } : saved ?? null);

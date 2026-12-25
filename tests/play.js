@@ -1,7 +1,7 @@
 // A filmed game on a drawn board: a hand comes in, pushes a paper car, and goes
 // away again, while the camera moves a little all the time.
 
-import { applyMove } from "../grid.js";
+import { applyMove, STANDARD } from "../grid.js";
 import { takePhoto } from "./scene.js";
 import { drawBoard, EDGE } from "./drawing.js";
 import { randomNumbers } from "./boards.js";
@@ -13,7 +13,9 @@ const PUSH = 1.6; // seconds a hand is there
  * { photo, cars, hand }: `cars` as they stand at that time, with the pushed one
  * in between. Call end() afterwards.
  */
-export function filmGame(cv, { cars, script, seed = 5, board = {}, camera = () => ({}), width = 432, tall = 670 }) {
+export function filmGame(cv, {
+  cars, script, seed = 5, board = {}, camera = () => ({}), width = 432, tall = 670, shape = STANDARD,
+}) {
   const noise = randomNumbers(seed + 1);
   let drawn = { key: null, ground: null, grid: null };
 
@@ -21,7 +23,7 @@ export function filmGame(cv, { cars, script, seed = 5, board = {}, camera = () =
     const key = JSON.stringify(now);
     if (drawn.key !== key) {
       drawn.ground?.delete();
-      drawn = { key, ...drawBoard(cv, randomNumbers(seed), { corners: null, ...board, cars: now }) };
+      drawn = { key, ...drawBoard(cv, randomNumbers(seed), { corners: null, ...board, shape, cars: now }) };
     }
     return drawn;
   }
@@ -36,7 +38,7 @@ export function filmGame(cv, { cars, script, seed = 5, board = {}, camera = () =
         const before = now.find((car) => car.id === move.id);
         const way = Math.round(part * 40) / 40 * move.delta;
         const pushed = before.horizontal ? { ...before, col: before.col + way } : { ...before, row: before.row + way };
-        now = part >= 1 ? applyMove(now, move) : now.map((car) => (car === before ? pushed : car));
+        now = part >= 1 ? applyMove(now, move, shape) : now.map((car) => (car === before ? pushed : car));
         if (t < at + PUSH) {
           const come = Math.min(1, (t - at) / 0.4, (at + PUSH - t) / 0.4);
           hand = [pushed.col + (pushed.horizontal ? pushed.len / 2 : 0.5),
@@ -45,7 +47,7 @@ export function filmGame(cv, { cars, script, seed = 5, board = {}, camera = () =
       }
       const { ground, grid } = groundFor(now);
       const photo = takePhoto(cv, {
-        ground, edge: EDGE, width, tall, blur: 0.4, away: width > tall ? 16 : 14.5,
+        ground, edge: EDGE, shape, width, tall, blur: 0.4, away: width > tall ? 16 : 14.5,
         angle: 60 + 6 * Math.sin(t * 0.5) + 0.3 * Math.sin(t * 11),
         around: 12 * Math.sin(t * 0.37) + 0.3 * Math.sin(t * 13), spin: 3 * Math.sin(t * 0.6), ...camera(t),
       });

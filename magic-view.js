@@ -13,8 +13,8 @@ import { startVision, follow, forget, report } from "./vision-client.js";
 import { createMagicBoard } from "./magic-board.js";
 import { createScene, project, BOARD_HEIGHT } from "./scene3d.js";
 import { createGravity } from "./gravity.js";
-import { PRINTED_MARKERS } from "./geometry.js";
-import { parseGrid, applyMove } from "./grid.js";
+import { PRINTED_MARKERS, toPapers } from "./geometry.js";
+import { parseGrid, applyMove, toShape, STANDARD } from "./grid.js";
 import { solve } from "./solver.js";
 import { directionOf } from "./game.js";
 import { bothHints, GOODBYE, textOf, characterOf } from "./lines.js";
@@ -528,13 +528,17 @@ export function createMagicView(voices, settings) {
     source = camera;
     stayAwake();
 
-    const { markers, papers } = settings.get().board;
+    const { markers, markerShape, papers } = settings.get().board;
+    const shape = game.shape();
+    // Printed markers only help on the board they belong to.
+    const theirs = markers ? toShape(markerShape) : STANDARD;
+    const known = theirs.rows === shape.rows && theirs.cols === shape.cols ? markers ?? PRINTED_MARKERS : {};
     const magic = createMagicBoard(game, { talk: settings.get().talk.on });
     run(mine, {
       shape: tableShape,
       width: load("magicWidth", WIDTHS[0]),
-      markers: () => markers ?? PRINTED_MARKERS,
-      place: () => ({ board: true, papers: papers ?? null, read: magic.wantsCars(performance.now()) }),
+      markers: () => known,
+      place: () => ({ board: true, papers: toPapers(papers), shape, read: magic.wantsCars(performance.now()) }),
       scene: () => magic.scene(performance.now()),
       onPicture(answer) {
         const now = performance.now();

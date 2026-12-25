@@ -5,7 +5,7 @@
 //       "demo"  "Show everything" is playing the whole solution
 //       "won"   the red car is out
 
-import { applyMove, isSolved, ESCAPING } from "./grid.js";
+import { applyMove, isSolved, toShape, ESCAPING } from "./grid.js";
 import { newGame, moreHelp, makeMove, undoMove, restart, directionOf, callCar } from "./game.js";
 import { createTalker, characterOf } from "./lines.js";
 import { findSolution } from "./worker-client.js";
@@ -67,6 +67,11 @@ export function createPlayer({ board, sheet, settings, voices, magic, leave, nex
     since = null;
     phase = newPhase;
     game = newState.game;
+    // A game that was saved by an older version has no shape.
+    if (game) {
+      game = { ...game, shape: toShape(game.shape) };
+      board.setShape(game.shape);
+    }
     spent = newState.spent ?? 0;
     sawAll = newState.sawAll ?? false;
     replay = newState.replay ?? false;
@@ -137,7 +142,7 @@ export function createPlayer({ board, sheet, settings, voices, magic, leave, nex
   // made a move of their own.
   async function play(to) {
     game = to;
-    if (phase !== "won" && isSolved(game.cars)) {
+    if (phase !== "won" && isSolved(game.cars, game.shape)) {
       phase = "won";
       clock();
       if (!replay) {
@@ -155,7 +160,7 @@ export function createPlayer({ board, sheet, settings, voices, magic, leave, nex
     render();
     let result = null;
     try {
-      result = await findSolution(asked);
+      result = await findSolution(asked, game.shape);
     } catch {
       // Shown below as "couldn't find a way out".
     }
@@ -224,7 +229,7 @@ export function createPlayer({ board, sheet, settings, voices, magic, leave, nex
 
   function demoStep() {
     if (!demo?.playing || demo.step >= game.plan.length) return;
-    demo.cars = applyMove(demo.cars, game.plan[demo.step]);
+    demo.cars = applyMove(demo.cars, game.plan[demo.step], game.shape);
     demo.step++;
     if (demo.step === game.plan.length) demo.playing = false;
     else timer = setTimeout(demoStep, DEMO_STEP);
@@ -234,7 +239,7 @@ export function createPlayer({ board, sheet, settings, voices, magic, leave, nex
 
   // ------------------------------------------------------------- the screen
 
-  const nameOf = (car) => callCar(car, game.cars, plain && phase !== "demo");
+  const nameOf = (car) => callCar(car, game.cars, plain && phase !== "demo", game.shape);
   const howTo = (car, delta) =>
     `${plural(Math.abs(delta), "square")} ${directionOf(car, delta)}`;
 
@@ -249,7 +254,7 @@ export function createPlayer({ board, sheet, settings, voices, magic, leave, nex
     const shown = car && game.hint === 3;
 
     board.setMode(shown || busy ? "watch" : "play");
-    board.setCars(shown ? applyMove(game.cars, step) : game.cars, { animate });
+    board.setCars(shown ? applyMove(game.cars, step, game.shape) : game.cars, { animate });
     board.setMarks({
       glow: car && game.hint >= 1 ? car.id : null,
       target: car && game.hint === 2 ? { car, delta: step.delta } : null,
@@ -326,6 +331,7 @@ export function createPlayer({ board, sheet, settings, voices, magic, leave, nex
   /** What the magic window needs to know and do, see magic-board.js. */
   const forMagic = {
     cars: () => game.cars,
+    shape: () => game.shape,
     /** The next move, or null while thinking or when there is no way out. */
     step: () => game.plan?.[0] ?? null,
     thinking: () => busy,
@@ -362,8 +368,8 @@ export function createPlayer({ board, sheet, settings, voices, magic, leave, nex
     forMagic,
     onMove: move,
     /** `plain` is for real cars without colours, see callCar(). */
-    start(cars, solution, { plain: without = false } = {}) {
-      begin("play", { game: newGame(cars, solution), plain: without });
+    start(cars, solution, { plain: without = false, shape } = {}) {
+      begin("play", { game: newGame(cars, solution, shape), plain: without });
       clock();
       render();
       waitForChild(true);

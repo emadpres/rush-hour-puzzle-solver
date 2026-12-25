@@ -105,7 +105,9 @@ nav button[aria-current] svg { background: var(--paint); color: var(--on-paint);
 
 /* ------------------------------------------------------------ board */
 .stage { flex: none; padding: 6px 16px 16px; }
-.board { width: min(100%, max(230px, 100dvh - 400px)); margin: 0 auto; }
+/* The squares fill what the text and buttons leave free. --rows, --cols and
+   --exit come from board-view.js. */
+.board { width: min(100%, 38px + (max(230px, 100dvh - 400px) - 38px) * var(--cols) / var(--rows)); margin: 0 auto; }
 .lot {
   position: relative; overflow: hidden; border-radius: 16px;
   padding: 10px 28px 10px 10px;
@@ -114,7 +116,7 @@ nav button[aria-current] svg { background: var(--paint); color: var(--on-paint);
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
 .lot[data-mode="edit"], .lot[data-mode="play"] { touch-action: none; }
-.bays { display: grid; grid-template-columns: repeat(6, 1fr); background: var(--bay); border-radius: 8px; }
+.bays { display: grid; grid-template-columns: repeat(var(--cols), 1fr); background: var(--bay); border-radius: 8px; }
 .bay { aspect-ratio: 1; box-shadow: inset 0 0 0 1px var(--bay-line); cursor: default; }
 .bay:first-child { border-top-left-radius: 8px; }
 .lot[data-mode="edit"] .bay { cursor: crosshair; }
@@ -123,7 +125,7 @@ nav button[aria-current] svg { background: var(--paint); color: var(--on-paint);
 .exit {
   position: absolute; right: 3px; top: 10px; bottom: 10px; width: 22px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
-  height: calc((100% - 20px) / 6); transform: translateY(calc(var(--row) * 100%));
+  height: calc((100% - 20px) / var(--rows)); transform: translateY(calc(var(--exit) * 100%));
 }
 .exit { flex-direction: row; }
 .exit i { width: 9px; height: 9px; margin-left: -4px; border: solid var(--paint); border-width: 3px 3px 0 0; transform: rotate(45deg); }
@@ -207,8 +209,8 @@ nav button[aria-current] svg { background: var(--paint); color: var(--on-paint);
   .match .actions > button { flex: none; width: 100%; }
 }
 .bubble {
-  position: absolute; left: 0; top: 0; margin: 0; padding: 9px 14px 6px; border-radius: 14px; max-width: 86%;
-  background: #fff; color: #14213a; font-size: 17px; font-weight: 800; line-height: 1.2; white-space: nowrap; pointer-events: none;
+  position: absolute; left: 0; top: 0; margin: 0; padding: 9px 14px 6px; border-radius: 14px; width: max-content; max-width: 86%;
+  background: #fff; color: #14213a; font-size: 17px; font-weight: 800; line-height: 1.2; text-align: center; text-wrap: balance; pointer-events: none;
 }
 .bubble::after { content: ""; position: absolute; left: calc(50% + var(--tip, 0px)); top: 100%; margin-left: -9px; border: solid transparent; border-width: 11px 9px 0; border-top-color: #fff; }
 
@@ -286,6 +288,9 @@ th:first-child, td:first-child { text-align: left; }
 .stepper { display: grid; grid-template-columns: 1fr 48px 124px 48px; align-items: center; min-height: 48px; }
 .stepper button { height: 46px; border-radius: 12px; background: var(--press); font-size: 24px; line-height: 1; padding-top: 2px; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 .stepper output { text-align: center; font-size: 16px; }
+.sizes { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; font-size: 16px; }
+.sizes:empty { display: none; }
+.sizes .stepper { grid-template-columns: 1fr 40px 22px 40px; }
 a { color: inherit; text-underline-offset: 3px; }
 .switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; cursor: pointer; }
 .switch input { appearance: none; -webkit-appearance: none; flex: none; width: 54px; height: 32px; margin: 0; border-radius: 16px; background: var(--soft); position: relative; cursor: pointer; transition: background .15s; }

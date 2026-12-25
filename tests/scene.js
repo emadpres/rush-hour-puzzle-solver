@@ -63,16 +63,19 @@ const unit = (a) => a.map((v) => v / Math.hypot(...a));
  * divided by the longer side of the whole 16:9 frame, of which the photo is
  * the middle. spin: the phone turned in the hand, in degrees. edge: how far
  * the board goes on around the grid. ground: a picture to use in place of the
- * board, PIXELS per square and `edge` squares wider than the grid.
+ * board, PIXELS per square and `edge` squares wider than the grid, which has
+ * the size `shape`.
  */
 export function takePhoto(cv, {
   cars = [], angle = 80, around = 0, away = 17, zoom = 0.8, height = 0.4,
   width = 540, tall = 675, blur = 0, markers = PRINTED_MARKERS, hide = [], spin = 0, light = 1, edge = 1, ground = null,
+  shape = { rows: 6, cols: 6 },
 }) {
+  const [cx, cy] = [shape.cols / 2, shape.rows / 2];
   const rad = (d) => (d * Math.PI) / 180;
   const [e, a, s] = [rad(Math.min(angle, 89.9)), rad(around), rad(spin)];
-  const eye = [3 + away * Math.sin(a) * Math.cos(e), 3 + away * Math.cos(a) * Math.cos(e), away * Math.sin(e)];
-  const look = unit([3 - eye[0], 3 - eye[1], -eye[2]]);
+  const eye = [cx + away * Math.sin(a) * Math.cos(e), cy + away * Math.cos(a) * Math.cos(e), away * Math.sin(e)];
+  const look = unit([cx - eye[0], cy - eye[1], -eye[2]]);
   // x is right, y is down and z is up, which is a left-handed system.
   let right = unit(cross(look, [0, 0, 1])).map((v) => -v);
   let down = cross(look, right).map((v) => -v);
@@ -93,7 +96,8 @@ export function takePhoto(cv, {
   const visible = Object.fromEntries(Object.entries(markers).filter(([id]) => !hide.includes(Number(id))));
   const board = ground ?? flatBoard(cv, visible, edge);
   const photo = new cv.Mat(tall, width, cv.CV_8UC4, new cv.Scalar(104, 98, 92, 255));
-  const corners = [[-edge, -edge], [6 + edge, -edge], [6 + edge, 6 + edge], [-edge, 6 + edge]];
+  const [right_, bottom] = [shape.cols + edge, shape.rows + edge];
+  const corners = [[-edge, -edge], [right_, -edge], [right_, bottom], [-edge, bottom]];
   const from = cv.matFromArray(4, 1, cv.CV_32FC2, corners.flatMap(([x, y]) => [(x + edge) * PIXELS, (y + edge) * PIXELS]));
   const to = cv.matFromArray(4, 1, cv.CV_32FC2, corners.flatMap(([x, y]) => see([x, y, 0])));
   const map = cv.getPerspectiveTransform(from, to);

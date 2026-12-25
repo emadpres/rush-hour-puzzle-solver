@@ -182,7 +182,8 @@ const FLAT = {
         gl_FragColor = vec4(1.0, 0.81, 0.14, 1.0) * a;
       } else if (kind > 1.5) {
         // The guide on a bare table: yellow lines on see-through blue.
-        float inside = step(-0.05, p.x) * step(p.x, 6.05) * step(-0.05, p.y) * step(p.y, 6.05);
+        vec2 end = area.zw - 0.15;
+        float inside = step(-0.05, p.x) * step(p.x, end.x) * step(-0.05, p.y) * step(p.y, end.y);
         vec2 q = abs(fract(p + 0.5) - 0.5);
         float lines = 1.0 - smoothstep(0.03, 0.055, min(q.x, q.y));
         gl_FragColor = mix(vec4(0.05, 0.16, 0.45, 0.45), vec4(1.0, 0.81, 0.14, 1.0), lines) * inside * alpha;
@@ -352,11 +353,11 @@ export function createScene(canvas) {
     /**
      * Draws a kept picture and, when `view` is not null, things on it:
      *   board   0 to 1, how far the board has popped up, or null for none
-     *   lines   0 to 1, how clearly a bare grid lies on the table
+     *   lines   0 to 1, how clearly a bare grid of rows x cols lies there
      *   frames  [{ car, alpha }] glowing frames on the squares of real cars
      *   cars    [{ id, len, row, col, horizontal, lift, alpha, glow, eyes }]
      */
-    draw(kept, view, { board = null, lines = 0, frames = [], cars = [] } = {}) {
+    draw(kept, view, { board = null, lines = 0, frames = [], cars = [], rows = 6, cols = 6 } = {}) {
       resize();
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clearColor(0, 0, 0, 1);
@@ -384,7 +385,7 @@ export function createScene(canvas) {
         flat.use();
         setView(flat, view);
         gl.depthMask(false);
-        drawFlat({ kind: 2, area: [-0.2, -0.2, 6.2, 6.2], height: 0.002, alpha: lines });
+        drawFlat({ kind: 2, area: [-0.2, -0.2, cols + 0.2, rows + 0.2], height: 0.002, alpha: lines });
         gl.depthMask(true);
       }
 

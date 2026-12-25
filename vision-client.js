@@ -30,8 +30,8 @@ function run(message, transfer = []) {
 // The picture's memory is handed over, not copied, so `picture` is empty
 // afterwards. Pass a copy to keep it.
 export const startVision = () => run({ type: "start" });
-export const look = (picture, markers, papers) =>
-  run({ type: "look", picture, markers, papers }, [picture.data.buffer]);
+export const look = (picture, markers, papers, shape, expect) =>
+  run({ type: "look", picture, markers, papers, shape, expect }, [picture.data.buffer]);
 export const flatten = (picture, markers, options) =>
   run({ type: "flatten", picture, markers, options }, [picture.data.buffer]);
 export const follow = (picture, options) =>

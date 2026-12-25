@@ -3,19 +3,20 @@ import assert from "node:assert/strict";
 import { LEVELS, levelOf, makePuzzles, rate, solutionWorks } from "../generator.js";
 import { STARTERS } from "../starters.js";
 import { DEFAULT_CARS } from "../palette.js";
-import { parseGrid } from "../grid.js";
+import { parseGrid, shapeOf, STANDARD } from "../grid.js";
 import { solve } from "../solver.js";
-import { SAMPLE, BLOCKED, randomNumbers } from "./boards.js";
+import { SAMPLE, BLOCKED, SHAPES, randomNumbers } from "./boards.js";
 
 const carsOf = (rows) => parseGrid(rows).cars;
 
-function assertGood(puzzle, owned) {
+function assertGood(puzzle, owned, shape = STANDARD) {
   const text = puzzle.grid.join("\n");
-  const { cars, problems } = parseGrid(puzzle.grid);
+  const { cars, problems } = parseGrid(puzzle.grid, { exitRow: shape.exit });
   assert.deepEqual(problems, [], text);
-  assert.ok(solutionWorks({ cars, solution: puzzle.solution }), text);
+  assert.deepEqual(shapeOf(puzzle.grid), shape);
+  assert.ok(solutionWorks({ cars, solution: puzzle.solution }, shape), text);
   assert.equal(puzzle.solution.length, puzzle.moves, text);
-  assert.equal(solve(cars).moves.length, puzzle.moves, text);
+  assert.equal(solve(cars, shape).moves.length, puzzle.moves, text);
   assert.equal(levelOf(puzzle), puzzle.level, text);
   for (const car of cars) {
     assert.ok(owned.some(({ id, len }) => id === car.id && len === car.len), text);
@@ -77,3 +78,18 @@ test("rate agrees with the solver and handles boards without a solution", () => 
   assert.equal(rate(carsOf(SAMPLE)).moves, 8);
   assert.equal(rate(carsOf(BLOCKED)), null);
 });
+
+for (const shape of SHAPES) {
+  test(`makes puzzles for ${shape.rows} rows of ${shape.cols}`, () => {
+    // Tiny boards don't have room for the hard ones, and on huge ones 16 cars
+    // are too few to find them every time.
+    const squares = shape.rows * shape.cols;
+    const levels = squares < 30 ? ["easy"] : squares > 49 ? ["easy", "medium"] : ["easy", "medium", "hard"];
+    const random = randomNumbers(shape.rows * shape.cols);
+    for (const level of levels) {
+      const puzzle = makePuzzles(DEFAULT_CARS, level, { ms: 60000, random, shape }).find((p) => p.level === level);
+      assert.ok(puzzle, level);
+      assertGood(puzzle, DEFAULT_CARS, shape);
+    }
+  });
+}

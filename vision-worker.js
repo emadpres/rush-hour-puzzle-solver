@@ -1,7 +1,7 @@
 // Runs OpenCV away from the screen's thread. A classic worker: see vision.js.
 //
 // in:  { job, type: "start" }
-//      { job, type: "look", picture, markers, papers }
+//      { job, type: "look", picture, markers, papers, shape, expect }
 //      { job, type: "flatten", picture, markers, options }
 //      { job, type: "follow", picture, options }   see tracker.js; with
 //        options.read the answer has `cars`, for car-reader.js
@@ -27,7 +27,7 @@ async function start() {
 
 const JOBS = {
   start,
-  look: ({ picture, markers, papers }) => vision.look(picture, markers, papers),
+  look: ({ picture, markers, papers, shape, expect }) => vision.look(picture, markers, papers, shape, expect),
   flatten: ({ picture, markers, options }) => vision.flatten(picture, markers, options),
   follow({ picture, options }) {
     const started = performance.now();
@@ -35,7 +35,9 @@ const JOBS = {
     // Now and then also look which cars stand where, in the same picture.
     const v = answer.view;
     const cars = options.read && v && (answer.kind === "board" || answer.kind === "markers")
-      ? vision.read(picture, [v[0], v[1], v[3], v[4], v[5], v[7], v[8], v[9], v[11]], sign) : null;
+      ? vision.read(picture, {
+        surface: [v[0], v[1], v[3], v[4], v[5], v[7], v[8], v[9], v[11]], rows: answer.rows, cols: answer.cols,
+      }, sign) : null;
     if (cars) sign = cars.sign;
     return { ...answer, cars, ms: performance.now() - started };
   },

@@ -3,13 +3,14 @@
 
 import { PALETTE } from "./palette.js";
 import { carArt } from "./car-art.js";
-import { ESCAPING } from "./grid.js";
+import { ESCAPING, STANDARD, changeShape, toShape } from "./grid.js";
 import { LEVELS } from "./generator.js";
 import { onHistory, clearHistory } from "./history.js";
 import { timeText } from "./player.js";
 import { plural } from "./sheet.js";
 import { createMatcher } from "./matcher.js";
 import { createDrawingGuide } from "./drawing-guide.js";
+import { createStepper } from "./stepper.js";
 import { characterOf } from "./lines.js";
 import { TO_RECORD } from "./voices.js";
 import { load } from "./store.js";
@@ -76,6 +77,10 @@ export function createSettingsTab(root, settings, voices, magic, offline) {
         <p class="quiet">A sheet of paper and a pen are enough. The app also finds the corners of a board you already have.</p>
         <button type="button" class="wide" data-part="draw">Make one with paper and a pen</button>
         <p class="quiet">With a printer, print the <a href="print/test-board.pdf" target="_blank" rel="noopener">test board</a>, or <a href="print/corner-markers.pdf" target="_blank" rel="noopener">corner markers</a> for your own board. You can also <a href="screen-board.html" target="_blank" rel="noopener">show a board</a> on a laptop or tablet.</p>
+        <div class="stepper" data-key="rows"><span>Rows</span></div>
+        <div class="stepper" data-key="cols"><span>Columns</span></div>
+        <div class="stepper" data-key="exit"><span>Exit</span></div>
+        <p class="quiet">New puzzles have this size. The camera counts the squares by itself and changes this.</p>
         <div class="stepper" data-key="cellCm"><span>One square</span></div>
         <div class="stepper" data-key="carHeightCm"><span>Car height</span></div>
         <p class="quiet" data-part="limit"></p>
@@ -241,46 +246,37 @@ export function createSettingsTab(root, settings, voices, magic, offline) {
   // --------------------------------------------------------------- my board
 
   const SIZES = {
-    cellCm: { least: 1.5, most: 8, step: 0.1, name: "square" },
+    cellCm: { least: 1.5, most: 8, step: 0.1, name: "size of a square" },
     carHeightCm: { least: 0, most: 5, step: 0.1, name: "car height" },
   };
+  const COUNTS = {
+    rows: { name: "rows", text: ({ rows }) => `${rows}` },
+    cols: { name: "columns", text: ({ cols }) => `${cols}` },
+    exit: { name: "row of the exit", text: ({ exit }) => `Row ${exit + 1}` },
+  };
   const inches = (cm) => `${(cm / 2.54).toFixed(1)} in`;
-  for (const row of root.querySelectorAll(".stepper")) {
+  const setBoard = (changes) => settings.set({ board: { ...settings.get().board, ...changes } });
+  const showSteps = [...root.querySelectorAll(".stepper")].map((row) => {
     const { key } = row.dataset;
+    if (COUNTS[key]) {
+      const shape = () => toShape(settings.get().board.shape);
+      return createStepper(row, {
+        name: COUNTS[key].name, text: () => COUNTS[key].text(shape()),
+        change: (by) => setBoard({ shape: changeShape(shape(), key, by) }),
+      });
+    }
     const { least, most, step, name } = SIZES[key];
-    row.insertAdjacentHTML("beforeend", `
-      <button type="button" data-by="-1" aria-label="Smaller ${name}">−</button>
-      <output></output>
-      <button type="button" data-by="1" aria-label="Larger ${name}">+</button>`);
-    const change = (by) => {
-      const value = settings.get().board[key] + by * step;
-      const rounded = Math.round(Math.max(least, Math.min(most, value)) * 10) / 10;
-      settings.set({ board: { ...settings.get().board, [key]: rounded } });
-      showBoard();
-    };
-    // Holding a button keeps changing the number.
-    let timer = 0;
-    const stop = () => clearTimeout(timer);
-    row.addEventListener("pointerdown", (event) => {
-      const by = Number(event.target.closest("button")?.dataset.by);
-      if (!by) return;
-      const again = () => {
-        change(by);
-        timer = setTimeout(again, 90);
-      };
-      timer = setTimeout(again, 450);
+    const value = () => settings.get().board[key];
+    return createStepper(row, {
+      name, text: () => `${value().toFixed(1)} cm (${inches(value())})`,
+      change: (by) => setBoard({
+        [key]: Math.round(Math.max(least, Math.min(most, value() + by * step)) * 10) / 10,
+      }),
     });
-    for (const type of ["pointerup", "pointerleave", "pointercancel"]) row.addEventListener(type, stop);
-    row.addEventListener("click", (event) => {
-      const by = Number(event.target.closest("button")?.dataset.by);
-      if (by) change(by);
-    });
-  }
+  });
   const matcher = createMatcher({
-    done(markers) {
-      settings.set({ board: { ...settings.get().board, markers } });
-      showBoard();
-    },
+    shape: () => toShape(settings.get().board.shape),
+    done: (markers, shape) => setBoard({ markers, markerShape: shape, shape }),
   });
   part("match").addEventListener("click", () => matcher.open());
   let guide = null;
@@ -289,16 +285,10 @@ export function createSettingsTab(root, settings, voices, magic, offline) {
     guide.open();
   });
   part("magic").addEventListener("click", () => magic());
-  part("printed").addEventListener("click", () => {
-    settings.set({ board: { ...settings.get().board, markers: null } });
-    showBoard();
-  });
+  part("printed").addEventListener("click", () => setBoard({ markers: null, shape: STANDARD }));
   function showBoard() {
     const { board } = settings.get();
-    for (const row of root.querySelectorAll(".stepper")) {
-      const cm = board[row.dataset.key];
-      row.querySelector("output").textContent = `${cm.toFixed(1)} cm (${inches(cm)})`;
-    }
+    for (const show of showSteps) show();
     const height = board.carHeightCm / board.cellCm;
     part("limit").textContent = height > 0.8
       ? "These cars are tall for their squares, so the camera may misread them. Hold the phone straight above the board."
@@ -372,6 +362,7 @@ export function createSettingsTab(root, settings, voices, magic, offline) {
 
   return {
     refresh: showTalk,
+    boardChanged: showBoard,
     setVisible(on) {
       if (on) {
         showSpeed();
